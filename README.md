@@ -115,7 +115,7 @@ BodyParts3D 4.0. Neu backen:
 npm run muskeln -- <ordner> m & npm run muskeln -- <ordner> w & wait    # etwa 90 s; ENTWURF=1 rechnet gröber
 ```
 
-1. **Zuordnen** (`tools/muskel-daten.ts`): rund 130 Strukturen → Muskeleinheiten der App, Sehnenanteile, Ursprung und Ansatz.
+1. **Zuordnen** (`tools/muskel-daten.ts`): 150 Teile (93 Muskelteile, 3 Sehnen, 54 Knochen und Knorpel) → Muskeleinheiten der App, Sehnenanteile, Ursprung und Ansatz.
 2. **Ergänzen** (`tools/muskel-kern.ts`): Latissimus und gerader Bauchmuskel fehlen in der Quelle. Der Latissimus entsteht als
    gespannte Fasern von Dornfortsätzen und Beckenkamm zum Oberarm über der Rumpfhülle, der gerade Bauchmuskel durch
    Teilung an der Linea semilunaris samt Schaltsehnen. Dazu Kniekappe (Quadrizepssehne, Kniescheibenband) und Tractus als Band.
@@ -125,7 +125,8 @@ npm run muskeln -- <ordner> m & npm run muskeln -- <ordner> w & wait    # etwa 9
    Ansatz), Querlage zur Faser (kleinste Quadrate; bei Fächern konjugiert harmonisch, also ohne Wellen), Sehnen, Verschattung.
 
 Zur Laufzeit (`src/avatar/muskelnetz.ts`) folgt jeder Muskelpunkt vier Punkten der Körperoberfläche; zusätzlich wächst jeder
-Muskel proportional zu seiner Dicke. Körperfett bleibt in dieser Ansicht außen vor. Lädt das Modell nicht, springt die gemalte
+Muskel proportional zu seiner Dicke; bringt die Körperform schon genug mit, kommt nichts dazu (`berechneZuschlag`), beim
+Untrainierten ist das Schrumpfen auf 2 mm begrenzt. Der Oberarm hat dafür ein eigenes Wachstumsfeld (`morph.ts`). Körperfett bleibt in dieser Ansicht außen vor. Lädt das Modell nicht, springt die gemalte
 Anatomie ein (Labor: `&modell=alt`).
 
 ### Anatomie-Texturpaket (Ersatz)
