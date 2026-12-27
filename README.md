@@ -107,12 +107,12 @@ MH_DATA=/pfad/makehuman/data MH_SYSTEM=/pfad/makehuman-system-assets npm run ass
 ### Muskelmodell (echte Muskelformen)
 
 *Anatomie* und *Entwicklung* zeigen echte Muskeln als eigene 3D-Körper: `public/modelle/muskeln-{m,w}.bin` (linke Hälfte,
-rechts wird beim Laden gespiegelt) und `relief-{m,w}.png` (Hautrelief aus denselben Muskeln). Quelle der Formen ist
-BodyParts3D 4.0. Neu backen:
+rechts wird beim Laden gespiegelt). Quelle der Formen ist BodyParts3D 4.0. Neu backen:
 
 ```sh
 # https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/isa_BP3D_4.0_obj_99.zip in einen Ordner entpacken (136 MB)
 npm run muskeln -- <ordner> m & npm run muskeln -- <ordner> w & wait    # etwa 90 s; ENTWURF=1 rechnet gröber
+npm run haut                                                            # danach: Hautform, etwa 20 s, braucht nur die .bin-Dateien
 ```
 
 1. **Zuordnen** (`tools/muskel-daten.ts`): 150 Teile (93 Muskelteile, 3 Sehnen, 54 Knochen und Knorpel) → Muskeleinheiten der App, Sehnenanteile, Ursprung und Ansatz.
@@ -128,6 +128,13 @@ Zur Laufzeit (`src/avatar/muskelnetz.ts`) folgt jeder Muskelpunkt vier Punkten d
 Muskel proportional zu seiner Dicke; bringt die Körperform schon genug mit, kommt nichts dazu (`berechneZuschlag`), beim
 Untrainierten ist das Schrumpfen auf 2 mm begrenzt. Der Oberarm hat dafür ein eigenes Wachstumsfeld (`morph.ts`). Körperfett bleibt in dieser Ansicht außen vor. Lädt das Modell nicht, springt die gemalte
 Anatomie ein (Labor: `&modell=alt`).
+
+**Hautansicht** (`src/avatar/hautnetz.ts`, `tools/haut-kern.ts`): Das Körpernetz hat an Rumpf und Gliedern Kanten von 2 bis
+5 cm. Beim Laden wird es dort auf rund 1 cm verfeinert (85.700 Dreiecke beim Mann) und die Haut über die Muskeln gespannt.
+Der Bäcker misst beim trainierten Körper (μ = 1,25) von jedem Hautpunkt aus den Abstand zur Muskeloberfläche, überspannt
+schmale Furchen, glättet und legt 2,5 mm Haut darüber. Ergebnis: `hautform-{m,w}.bin` (Versatz und Verschattung je Punkt)
+und `relief-{m,w}.png` (Feinheiten unter ~1 cm). Die App blendet beides mit wachsendem Muskel ein und mit Körperfett aus.
+Fehlen die Dateien, bleibt die einfache Körperform.
 
 ### Anatomie-Texturpaket (Ersatz)
 

@@ -128,8 +128,9 @@ export class Strahlbaum {
     if (nt) baue(0, nt);
   }
   private readonly stapel = new Int32Array(128);
-  // Abstand zum nächsten Treffer in (min, max), sonst Infinity. beliebig: erster Treffer reicht (Verdeckung)
-  strahl(o: V3, d: V3, max = Infinity, min = 1e-5, beliebig = false): number {
+  // Abstand zum nächsten Treffer in (min, max), sonst Infinity. beliebig: erster Treffer reicht (Verdeckung);
+  // vorn: nur Flächen, die dem Strahl entgegenblicken
+  strahl(o: V3, d: V3, max = Infinity, min = 1e-5, beliebig = false, vorn = false): number {
     const { kasten: K, links: L, anzahl: A, E, folge, stapel } = this;
     const ix = 1 / (d[0] || 1e-12), iy = 1 / (d[1] || 1e-12), iz = 1 / (d[2] || 1e-12);
     let best = max, sp = 0; this.dreieck = -1;
@@ -144,7 +145,7 @@ export class Strahlbaum {
       for (let i = L[id]; i < L[id] + A[id]; i++) {
         const t = 9 * folge[i], e1x = E[t + 3], e1y = E[t + 4], e1z = E[t + 5], e2x = E[t + 6], e2y = E[t + 7], e2z = E[t + 8];
         const px = d[1] * e2z - d[2] * e2y, py = d[2] * e2x - d[0] * e2z, pz = d[0] * e2y - d[1] * e2x, det = e1x * px + e1y * py + e1z * pz;
-        if (Math.abs(det) < 1e-14) continue;
+        if (vorn ? det < 1e-14 : Math.abs(det) < 1e-14) continue;
         const inv = 1 / det, sx = o[0] - E[t], sy = o[1] - E[t + 1], sz = o[2] - E[t + 2], u = (sx * px + sy * py + sz * pz) * inv;
         if (u < 0 || u > 1) continue;
         const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x, v = (d[0] * qx + d[1] * qy + d[2] * qz) * inv;

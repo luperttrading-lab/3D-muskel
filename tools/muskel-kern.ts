@@ -607,54 +607,16 @@ export function schreibe(a: Ausgabe, spiegel: Uint16Array): Buffer {
 }
 const QUANT = 6e-5;
 
-// Relief für die Hautansicht: Abstand Haut → Muskel je Texturpunkt, Hochpass (nur Formen unter ~4 cm). Graustufen, 128 = eben,
-// eine Stufe = RELIEF_STUFE Meter. Haut und Unterhaut überspannen schmale Spalten, daher vorher weichgezeichnet
-const RELIEF_STUFE = 7e-5;
-export function backeRelief(st: Stueck[], zk: Ziel, G = 1024): Uint8Array {
-  const P: number[] = [], T: number[] = [], Pa: number[] = [], Ta: number[] = [];
-  for (const s of st) for (const sp of s.teil.mitte ? [1] : [1, -1]) for (const [p, t, ja] of [[P, T, s.teil.gruppe !== 'arm'], [Pa, Ta, ['arm', 'schulter'].includes(s.teil.gruppe)]] as [number[], number[], boolean][]) {
-    if (!ja) continue; const o = p.length / 3; for (let i = 0; i < s.P.length; i += 3) p.push(sp * s.P[i], s.P[i + 1], s.P[i + 2]); for (const q of s.T) t.push(q + o);
-  }
-  const b = new Strahlbaum(P, T), ba = new Strahlbaum(Pa, Ta), { uv, quelle: q, dreiecke: D } = zk.daten.koerper, zone = hautZone(zk.daten);
-  let H = new Float32Array(G * G), W = new Float32Array(G * G); const Z = new Float32Array(G * G); let mm = 0, zahl = 0;
-  for (let t = 0; t < D.length; t += 3) {
-    const e = [D[t], D[t + 1], D[t + 2]], X = e.map(i => uv[2 * i] * G - 0.5), Y = e.map(i => (1 - uv[2 * i + 1]) * G - 0.5), det = (Y[1] - Y[2]) * (X[0] - X[2]) + (X[2] - X[1]) * (Y[0] - Y[2]); if (Math.abs(det) < 1e-9) continue;
-    const pp = e.map(i => punkt(zk.P, q[i])), nn = e.map(i => punkt(zk.N, q[i])), arm = (zk.arm[q[e[0]]] + zk.arm[q[e[1]]] + zk.arm[q[e[2]]]) / 3 > 0.5;
-    mm += Math.sqrt(laenge(cross(sub(pp[1], pp[0]), sub(pp[2], pp[0]))) / Math.abs(det)); zahl++;
-    for (let y = Math.max(0, Math.ceil(Math.min(...Y) - 0.01)); y <= Math.min(G - 1, Math.max(...Y) + 0.01); y++) for (let x = Math.max(0, Math.ceil(Math.min(...X) - 0.01)); x <= Math.min(G - 1, Math.max(...X) + 0.01); x++) {
-      const a = ((Y[1] - Y[2]) * (x - X[2]) + (X[2] - X[1]) * (y - Y[2])) / det, c = ((Y[2] - Y[0]) * (x - X[2]) + (X[0] - X[2]) * (y - Y[2])) / det, d = 1 - a - c; if (a < -0.01 || c < -0.01 || d < -0.01) continue;
-      const g = [a, c, d], o: V3 = [0, 0, 0], n: V3 = [0, 0, 0]; let z = 0; for (let k = 0; k < 3; k++) { z += g[k] * zone[q[e[k]]]; for (let m = 0; m < 3; m++) { o[m] += g[k] * pp[k][m]; n[m] += g[k] * nn[k][m]; } }
-      const N = norm(n), l = (arm ? ba : b).strahl(add(o, N, 0.012), [-N[0], -N[1], -N[2]], 0.05), i = y * G + x;
-      H[i] = -Math.min(0.014, l === Infinity ? 0.014 : l - 0.012); W[i] = 1;
-      // Hals nur angedeutet, Achsel und Schritt gar nicht: dort liegen Haut und Fett über den Lücken
-      const hals = 0.65 * glatt(zk.marken.brustbein - 0.01, zk.marken.brustbein + 0.04, o[1]) * (Math.abs(o[0]) < 0.14 ? 1 : 0), dA = Math.hypot(Math.abs(o[0]) - zk.marken.schulter[0] + 0.015, o[1] - zk.marken.schulter[1] + 0.075), dS = Math.hypot(o[0] / 1.5, o[1] - zk.marken.huefte[1] + 0.05, 0.7 * o[2]);
-      Z[i] = Math.max(z, hals, 1 - glatt(0.045, 0.085, dA), 1 - glatt(0.05, 0.12, dS));
-    }
-  }
-  const weich = (A: Float32Array, sigma: number) => {      // normierte Faltung: nur innerhalb der UV-Inseln
-    const r = Math.ceil(2.5 * sigma), K = Array.from({ length: 2 * r + 1 }, (_, k) => Math.exp(-(((k - r) / sigma) ** 2) / 2));
-    const lauf = (B: Float32Array, dx: number, dy: number) => { const C = new Float32Array(B.length); for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) { let s = 0; for (let k = -r; k <= r; k++) { const xx = x + k * dx, yy = y + k * dy; if (xx >= 0 && yy >= 0 && xx < G && yy < G) s += K[k + r] * B[yy * G + xx]; } C[y * G + x] = s; } return C; };
-    const A2 = lauf(lauf(A.map((v, i) => v * W[i]), 1, 0), 0, 1), W2 = lauf(lauf(W, 1, 0), 0, 1); return A2.map((v, i) => (W2[i] > 1e-4 ? v / W2[i] : 0));
-  };
-  const texel = mm / zahl, fein = weich(H, 0.0058 / texel), grob = weich(H, 0.03 / texel), Zw = weich(Z, 3);
-  // an den Nähten der UV-Karte auf null auslaufen lassen, sonst springt das Relief dort
-  const deckung = (() => { const V = W; W = new Float32Array(G * G).fill(1); const d = weich(V, 4); W = V; return d; })();
-  console.log('Relief: ', (1000 * texel).toFixed(2), 'mm je Texturpunkt');
-  // tiefe Gruben (Achsel, Leiste) weich begrenzen; außerhalb der UV-Inseln eben
-  return Uint8Array.from(fein, (v, i) => { const x = v === 0 ? 0 : v - grob[i]; return Math.round(klemme(128 + glatt(0.55, 0.97, deckung[i]) * (1 - klemme(Zw[i])) * x / (1 + Math.abs(x) / 0.007) / RELIEF_STUFE, 0, 255)); });
-}
-
-export async function backeMuskeln(ordner: string, g: 'm' | 'w', nur = ''): Promise<{ netz: Buffer | null; relief: Uint8Array }> {
+export async function backeMuskeln(ordner: string, g: 'm' | 'w'): Promise<Buffer> {
   const st = await ladeAlles(ordner), q = markenQuelle(ordner);
   st.push(baueLatissimus(ordner, st, q), ...baueKnie(st));
   const zk = zielKoerper(g), f = grobeEinpassung(q, zk, st);
   for (const s of st) for (let i = 0; i < s.P.length; i += 3) s.P.set(f(s, [s.P[i], s.P[i + 1], s.P[i + 2]]), i);
   feineEinpassung(st, zk, g);
   ordneSchichten(st, zk);
-  const relief = backeRelief(st, zk); if (nur === 'relief') return { netz: null, relief };
   const a = fertigstellen(st, zk);
   console.log(g, 'halber Körper:', a.P.length / 3, 'Punkte,', a.T.length / 3, 'Dreiecke');
-  return { netz: schreibe(a, spiegelPunkte(zk.daten.koerper.grund)), relief };
+  return schreibe(a, spiegelPunkte(zk.daten.koerper.grund));
 }
 
 export { WIRBEL, Punktgitter, Strahlbaum, normalenVon, nachbarn };

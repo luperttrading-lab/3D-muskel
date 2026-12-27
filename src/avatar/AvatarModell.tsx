@@ -6,7 +6,9 @@ import { useFrame, useLoader, useThree, type ThreeEvent } from '@react-three/fib
 import * as THREE from 'three';
 import type { Begleiter, KoerperDaten } from './daten';
 import { berechneAnatomie, berechneMasken, hauptEinheit, MAX_JE_PUNKT, type Masken } from './masken';
-import { Verformer, beinFelder, breitenFeld, muskelProPunkt } from './morph';
+import { Verformer, muskelProPunkt } from './morph';
+import { feldStaerken, stoffFeld, wachstumsFelder } from './wachstum';
+import { FORM_MU, HautVerformer, ladeHautform, setzeFort, stammUV, verfeinere, type Hautform } from './hautnetz';
 import { poseMatrizen } from './pose';
 import { EINHEITEN, einheitIndex, SEITEN } from '../engine/muskeln';
 import { atlasFarbe } from '../ui/farben';
@@ -142,6 +144,9 @@ function kleidMaterial(map: THREE.Texture, akzent: THREE.Color, gelenke: Koerper
         float decke = smoothstep(0.15, 0.45, vDecke);
         vec3 farbe = mix(uRestFarbe, vFarbe, decke);
         vec3 hautFarbe = diffuseColor.rgb;
+        // Furchen zwischen den Muskeln: weniger Licht, etwas wärmer (Licht streut durch die Haut)
+        float furche = (1.0 - uFarbAnteil) * (1.0 - uUnterlage) * (1.0 - kleid) * (1.0 - vAO);
+        diffuseColor.rgb *= 0.88 * exp(-furche * vec3(1.0, 1.4, 1.5));
         diffuseColor.rgb = mix(diffuseColor.rgb, uKleid, kleid * (1.0 - uFarbAnteil));
         vec3 nachKleid = diffuseColor.rgb;
         diffuseColor.rgb = mix(diffuseColor.rgb, farbe * (1.0 - 0.4 * kleid * (1.0 - uAnatomie)), uFarbAnteil);   // Kleidung bleibt als dunklere Zone erkennbar
@@ -161,7 +166,7 @@ function kleidMaterial(map: THREE.Texture, akzent: THREE.Color, gelenke: Koerper
         // Steigung aus der Textur selbst statt aus Bildschirmdifferenzen: die greifen an UV-Nähten in fremde Inseln (gepunktete Linie)
         vec2 dU = vec2(1.0 / 1024.0, 0.0), dV = dU.yx;
         vec2 gUV = vec2(texture2D(uRelief, vMapUv + dU).r - texture2D(uRelief, vMapUv - dU).r, texture2D(uRelief, vMapUv + dV).r - texture2D(uRelief, vMapUv - dV).r) * 512.0 * 0.01785;
-        vec2 hautSteigung = (1.0 - max(uAnatomie, uFarbAnteil)) * (1.0 - uUnterlage) * uReliefAn * vDef * mix(1.5, 0.7, kleid) * vec2(dot(gUV, dFdx(vMapUv)), dot(gUV, dFdy(vMapUv)));
+        vec2 hautSteigung = (1.0 - max(uAnatomie, uFarbAnteil)) * (1.0 - uUnterlage) * uReliefAn * vDef * mix(1.0, 0.35, kleid) * vec2(dot(gUV, dFdx(vMapUv)), dot(gUV, dFdy(vMapUv)));
         // Faszie: wo die zwei stärksten Farbklassen gleich stark sind; Breite ≈ 2 mm, mindestens ~1 Pixel
         float m1 = 0.0, m2 = 0.0;
         for (int k = 0; k < 8; k++) {
@@ -239,7 +244,7 @@ function kleidMaterial(map: THREE.Texture, akzent: THREE.Color, gelenke: Koerper
         #endif`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         float randLicht = pow(1.0 - clamp(dot(nonPerturbedNormal, normalize(vViewPosition)), 0.0, 1.0), 3.0);   // Silhouette, nicht Relief
-        totalEmissiveRadiance += uAkzent * (vGluehen * 0.9 + vAuswahl * 0.4 + randLicht * 0.22 * (1.0 - uUnterlage * 0.7));`);
+        totalEmissiveRadiance += uAkzent * (vGluehen * 0.9 + vAuswahl * 0.4 + randLicht * 0.22 * (1.0 - uUnterlage * 0.7) * (1.0 - 0.7 * kleid));`);
   };
   return { mat, uniforms };
 }
@@ -271,14 +276,6 @@ function BegleitNetz({ b, muRest, omega, bezug, basis }: { b: Begleiter; muRest:
   );
 }
 
-// Wachstumsfelder und die Muskeln, die sie steuern (mit Gewicht): V-Form des Oberkörpers, Oberschenkel, Wade, Gesäß
-const FELD_IDS: [string, number][][] = [
-  [['lat', 0.3], ['delt_s', 0.15], ['delt_v', 0.08], ['delt_h', 0.08], ['brust_u', 0.12], ['brust_o', 0.06], ['trapez_o', 0.08], ['trapez_m', 0.05], ['serratus', 0.08]],
-  [['rect_fem', 0.2], ['vast_lat', 0.2], ['vast_med', 0.15], ['hamstrings', 0.25], ['adduktoren', 0.15], ['sartorius', 0.05]],
-  [['gastro', 0.5], ['soleus', 0.35], ['tibialis', 0.15]],
-  [['glut_max', 0.7], ['glut_med', 0.3]],
-  [['bizeps', 0.4], ['trizeps', 0.45], ['brachialis', 0.15]],
-];
 const ARM_IDS = ['bizeps', 'trizeps', 'brachialis', 'brachiorad', 'ua_beuger', 'ua_strecker', 'delt_v', 'delt_s', 'delt_h'];
 
 export function AvatarModell({ daten, zustand, darstellung, auswahl, hautton, akzent, gluehStart, bewegung, position, basis = import.meta.env.BASE_URL, pose = true, aoStaerke = 0.85, modell = 'neu', onWahl, onMasken, onMorphMs }: Props) {
@@ -287,16 +284,19 @@ export function AvatarModell({ daten, zustand, darstellung, auswahl, hautton, ak
   // Haltung: Arme locker seitlich (Skelett und Gewichte aus MakeHuman); gilt ab der nächsten Verformung
   const poseM = useMemo(() => (daten.skelett ? poseMatrizen(daten.skelett) : null), [daten]);
   useMemo(() => verformer.setzePose(daten.haut, pose ? poseM : null), [verformer, daten, pose, poseM]);
-  const felder = useMemo(() => {
-    const bein = beinFelder(daten.koerper, daten.gelenke);
-    return [breitenFeld(daten.koerper, daten.gelenke, daten.haut, daten.skelett), bein.oberschenkel, bein.wade, bein.gesaess, bein.oberarm];
-  }, [daten]);
-  const feldIdx = useMemo(() => FELD_IDS.map(ids => SEITEN.map(s => ids.map(([id, w]) => [einheitIndex(id, s), w] as [number, number]))), []);
+  const felder = useMemo(() => wachstumsFelder(daten), [daten]);
+  const stoff = useMemo(() => stoffFeld(daten), [daten]);
+  // Feines Hautnetz: wird aus dem Körpernetz abgeleitet und über die Muskeln gespannt
+  const zone = useMemo(() => hautZone(daten), [daten]);
+  const fein = useMemo(() => new HautVerformer(verfeinere(daten.koerper, zone)), [daten, zone]);
+  const versatz = useMemo(() => new Float32Array(fein.netz.punkte), [fein]);
+  const hautform = useRef<Hautform | null>(null);
+  const aoGrund = useMemo(() => { const a = new Float32Array(fein.netz.punkte).fill(1); if (daten.ao) for (let i = 0; i < daten.koerper.punkte; i++) a[i] = daten.ao[i] / 255; return setzeFort(a, fein.netz.kanten, daten.koerper.punkte); }, [fein, daten]);
   const masken = useMemo(() => berechneMasken(daten.koerper, daten.gelenke), [daten]);
   const haut = useLoader(THREE.TextureLoader, `${basis}modelle/haut-${daten.geschlecht}-${hautton}.jpg`);
   const akzentFarbe = useMemo(() => new THREE.Color(akzent), [akzent]);
   const { mat, uniforms } = useMemo(() => kleidMaterial(haut, akzentFarbe, daten.gelenke, daten.geschlecht === 'w'), [haut, akzentFarbe, daten]);
-  const nUV = daten.koerper.quelle.length;
+  const nUV = fein.netz.uvPunkte;
   const attr = useMemo(() => ({
     farbe: new THREE.BufferAttribute(new Float32Array(nUV * 3), 3),
     dyn: new THREE.BufferAttribute(new Float32Array(nUV * 4), 4),     // Glühen, Auswahl, Definition, –
@@ -308,9 +308,9 @@ export function AvatarModell({ daten, zustand, darstellung, auswahl, hautton, ak
   }), [nUV]);
   const geo = useMemo(() => {
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(verformer.posUV, 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(verformer.norUV, 3));
-    g.setAttribute('uv', new THREE.BufferAttribute(daten.koerper.uv, 2));
+    g.setAttribute('position', new THREE.BufferAttribute(fein.posUV, 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('normal', new THREE.BufferAttribute(fein.norUV, 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('uv', new THREE.BufferAttribute(fein.netz.uv, 2));
     g.setAttribute('aFarbe', attr.farbe);
     g.setAttribute('aDyn', attr.dyn);
     g.setAttribute('aStat1', attr.stat1);
@@ -318,9 +318,9 @@ export function AvatarModell({ daten, zustand, darstellung, auswahl, hautton, ak
     g.setAttribute('aKlasseA', attr.klasseA);
     g.setAttribute('aKlasseB', attr.klasseB);
     g.setAttribute('aAO', attr.ao);
-    g.setIndex(new THREE.BufferAttribute(daten.koerper.dreiecke, 1));
+    g.setIndex(new THREE.BufferAttribute(fein.netz.dreiecke, 1));
     return g;
-  }, [verformer, daten, attr]);
+  }, [fein, attr]);
   useEffect(() => () => { geo.dispose(); mat.dispose(); }, [geo, mat]);
   useEffect(() => { haut.colorSpace = THREE.SRGBColorSpace; haut.anisotropy = 8; haut.needsUpdate = true; invalidate(); }, [haut, invalidate]);
 
@@ -372,9 +372,9 @@ export function AvatarModell({ daten, zustand, darstellung, auswahl, hautton, ak
       for (let k = 0; k < MAX_JE_PUNKT; k++) summe += masken.gewicht[i * MAX_JE_PUNKT + k];
       S2[4 * j + 1] = Math.min(1, summe);
     }
-    if (daten.ao) for (let j = 0; j < q.length; j++) attr.ao.array[j] = daten.ao[q[j]] / 255;
-    attr.stat1.needsUpdate = attr.stat2.needsUpdate = attr.klasseA.needsUpdate = attr.klasseB.needsUpdate = attr.ao.needsUpdate = true;
-  }, [masken, daten, attr, onMasken, verformer, pose, poseM]);
+    for (const [a, b] of [[attr.stat1, 4], [attr.stat2, 4], [attr.klasseA, 4], [attr.klasseB, 4]] as const) setzeFort(a.array as Float32Array, fein.netz.uvKanten, fein.netz.uvBasis, b);
+    attr.stat1.needsUpdate = attr.stat2.needsUpdate = attr.klasseA.needsUpdate = attr.klasseB.needsUpdate = true;
+  }, [masken, daten, attr, fein, onMasken, verformer, pose, poseM]);
 
   // Hautrelief: Muskelformen, die sich bei wenig Fett unter der Haut abzeichnen
   useEffect(() => {
@@ -384,8 +384,10 @@ export function AvatarModell({ daten, zustand, darstellung, auswahl, hautton, ak
       t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.needsUpdate = true;   // ohne Mipmaps, sonst Pixelreihen an den UV-Nähten
       uniforms.uRelief.value = t; uniforms.uReliefAn.value = 1; dirty.current = true; invalidate();
     }, undefined, () => { /* ohne Relief bleiben die einfachen Linien */ });
+    // Hautform über den trainierten Muskeln; ohne sie bleibt die einfache Körperform
+    ladeHautform(daten.geschlecht, fein.netz, basis).then(f => { if (!ab) { hautform.current = f; dirty.current = true; invalidate(); } }).catch(() => { hautform.current = null; });
     return () => { ab = true; };
-  }, [basis, daten.geschlecht, uniforms, invalidate]);
+  }, [basis, daten.geschlecht, fein, uniforms, invalidate]);
 
   // Muskelmodell mit echten Formen: lädt, sobald Entwicklung oder Anatomie gezeigt werden. Bis es da ist, bleibt die Haut;
   // lädt es nicht, übernimmt die gemalte Anatomie.
@@ -455,11 +457,12 @@ export function AvatarModell({ daten, zustand, darstellung, auswahl, hautton, ak
     g.setAttribute('aPhase', new THREE.BufferAttribute(muskeln.phase, 1));
     g.setAttribute('aEinheit', new THREE.BufferAttribute(muskeln.einheit, 1));
     g.setIndex(new THREE.BufferAttribute(muskeln.dreiecke, 1));
-    return { v, mat: mm, uniforms: mu, geo: g, zone: hautZone(daten) };
+    return { v, mat: mm, uniforms: mu, geo: g };
   }, [muskeln, daten, pose, poseM, einheitenTex, akzentFarbe]);
   useEffect(() => () => { m2?.geo.dispose(); m2?.mat.dispose(); }, [m2]);
-  useEffect(() => { if (!m2) return; const q = daten.koerper.quelle; for (let j = 0; j < q.length; j++) attr.stat2.array[4 * j + 2] = m2.zone[q[j]]; attr.stat2.needsUpdate = true; dirty.current = true; invalidate(); }, [m2, daten, attr, invalidate]);
+  useEffect(() => { if (!m2) return; const q = daten.koerper.quelle; for (let j = 0; j < q.length; j++) attr.stat2.array[4 * j + 2] = zone[q[j]]; setzeFort(attr.stat2.array as Float32Array, fein.netz.uvKanten, fein.netz.uvBasis, 4); attr.stat2.needsUpdate = true; dirty.current = true; invalidate(); }, [m2, daten, attr, zone, fein, invalidate]);
   const muskelNetz = useRef<THREE.Mesh>(null);
+  const rueckzug = useRef<Float32Array | null>(null);
   const freiAnteil = useRef(0);      // 0 = Haut, 1 = Muskeln freigelegt
 
   // Anzeige-Zustand gleitet auf die Zielwerte zu
@@ -475,25 +478,36 @@ export function AvatarModell({ daten, zustand, darstellung, auswahl, hautton, ak
   const aktualisiere = (mu: Float32Array, muRest: number, omega: number) => {
     const t0 = performance.now();
     const muPunkt = muskelProPunkt(masken, mu, muRest);
-    // Ausprägung je Feld und Seite aus den steuernden Muskeln relativ zum Startmuskel (Arcade-Spanne 0,42 → 1,3 = 0,88)
-    const mu0 = zustand.bezug?.mu;
-    const stark = (liste: [number, number][]) => mu0 === undefined ? 0 : Math.min(1.3, Math.max(0, (liste.reduce((s, [e, w]) => s + w * mu[e], 0) - mu0) / 0.88));
-    verformer.setzeFelder(felder.map((feld, k) => ({ feld, L: stark(feldIdx[k][0]), R: stark(feldIdx[k][1]) })));
     // Muskelansicht: Das Körperfett spielt keine Rolle, gezeigt wird die Muskulatur selbst
     const frei = m2 ? freiAnteil.current : 0, fettFrei = m2 ? m2.v.netz.bindung.omega : 0, om = omega + (fettFrei - omega) * frei;
     const bz = zustand.bezug && { mu: zustand.bezug.mu, omega: zustand.bezug.omega + (fettFrei - zustand.bezug.omega) * frei };
+    verformer.setzeFelder([...feldStaerken(felder, mu, zustand.bezug?.mu), { feld: stoff, L: 1 - frei, R: 1 - frei }]);
     verformer.verforme(muPunkt, om, bz);
     if (m2 && frei > 0) {
       m2.v.verforme(verformer.pos, mu);
-      // Haut außerhalb von Kopf, Händen und Füßen zieht sich als Unterlage unter die Muskeln zurück
-      const qq = daten.koerper.quelle, X = verformer.posUV, Y = verformer.norUV, tief = m2.v.netz.tief;
-      for (let j = 0; j < qq.length; j++) { const t = frei * (tief[qq[j]] + 0.0075 * Math.max(0, m2.v.netz.bindung.mu - muPunkt(qq[j]))) * (1 - m2.zone[qq[j]]); X[3 * j] -= t * Y[3 * j]; X[3 * j + 1] -= t * Y[3 * j + 1]; X[3 * j + 2] -= t * Y[3 * j + 2]; }
       m2.geo.attributes.position.needsUpdate = m2.geo.attributes.normal.needsUpdate = true;
       m2.geo.computeBoundingSphere();
     }
     // Sichtbare Definition: wächst mit dem Muskel, verschwindet unter Fett
     const glatt = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
     const fett = 1 - glatt(0.35, 0.95, omega);
+    // Haut: spannt sich mit wachsendem Muskel und sinkendem Fett über die Muskelform. In der Muskelansicht zieht sie sich
+    // außerhalb von Kopf, Händen und Füßen als Unterlage unter die Muskeln zurück.
+    const nk = daten.koerper.punkte, form = hautform.current, tief = m2?.v.netz.tief, muStart = zustand.bezug?.mu ?? 0.42;
+    for (let i = 0; i < nk; i++) versatz[i] = form ? (1 - frei) * Math.min(1.25, Math.max(0, (muPunkt(i) - muStart) / (FORM_MU - muStart))) * (0.35 + 0.65 * fett) : 0;
+    setzeFort(versatz, fein.netz.kanten, nk);
+    // Verschattung: Grundform mal Furchen der trainierten Haut, so weit die Haut über die Muskeln gespannt ist
+    const ao = attr.ao.array as Float32Array, qf = fein.netz.quelle;
+    for (let j = 0; j < qf.length; j++) { const i = qf[j]; ao[j] = aoGrund[i] * (form ? 1 - Math.min(1, versatz[i]) * (1 - form.frei[i]) : 1); }
+    attr.ao.needsUpdate = true;
+    if (form) for (let i = 0; i < versatz.length; i++) versatz[i] *= form.versatz[i];
+    if (m2 && tief && frei > 0) {
+      const t = rueckzug.current ??= new Float32Array(versatz.length);
+      for (let i = 0; i < nk; i++) t[i] = frei * (tief[i] + 0.0075 * Math.max(0, m2.v.netz.bindung.mu - muPunkt(i))) * (1 - zone[i]);
+      setzeFort(t, fein.netz.kanten, nk);
+      for (let i = 0; i < versatz.length; i++) versatz[i] -= t[i];
+    }
+    fein.verforme(verformer.pos, verformer.nor, versatz);
     const q = daten.koerper.quelle, F = attr.farbe.array as Float32Array, Dy = attr.dyn.array as Float32Array;
     const mg = masken.gewicht, me = masken.einheit, farbe = zustand.farbe, gl = glow.current;
     for (let j = 0; j < q.length; j++) {
@@ -513,6 +527,7 @@ export function AvatarModell({ daten, zustand, darstellung, auswahl, hautton, ak
       else { F[3 * j] = farbe[0]; F[3 * j + 1] = farbe[1]; F[3 * j + 2] = farbe[2]; }
       Dy[4 * j] = glu; Dy[4 * j + 1] = aus; Dy[4 * j + 2] = (0.15 + 0.85 * glatt(0.45, 1.3, muPunkt(q[j]))) * fett;
     }
+    setzeFort(F, fein.netz.uvKanten, fein.netz.uvBasis, 3); setzeFort(Dy, fein.netz.uvKanten, fein.netz.uvBasis, 4);
     uniforms.uRestFarbe.value.setRGB(farbe[0], farbe[1], farbe[2]);
     const ED = einheitenTex.image.data as Uint8Array;
     for (let e = 0; e < Math.min(128, farbe.length / 3); e++) {
@@ -581,14 +596,14 @@ export function AvatarModell({ daten, zustand, darstellung, auswahl, hautton, ak
       const id = k.id[py * k.n + px];
       if (id) { onWahl(id); return; }
     }
-    const q = daten.koerper.quelle, ecken = [e.face.a, e.face.b, e.face.c], p = verformer.posUV;
+    const q = daten.koerper.quelle, ecken = [e.face.a, e.face.b, e.face.c], p = fein.posUV;
     const lokal = e.object.worldToLocal(e.point.clone());
     let beste = ecken[0], d = Infinity;
     for (const j of ecken) {
       const s = 3 * j, dd = (p[s] - lokal.x) ** 2 + (p[s + 1] - lokal.y) ** 2 + (p[s + 2] - lokal.z) ** 2;
       if (dd < d) { d = dd; beste = j; }
     }
-    onWahl(hauptEinheit(masken, q[beste]));
+    onWahl(hauptEinheit(masken, q[stammUV(fein.netz, beste)]));
   };
 
   const tippeMuskel = (e: ThreeEvent<MouseEvent>) => {
