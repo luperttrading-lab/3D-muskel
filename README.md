@@ -47,7 +47,7 @@ in den Vordergrund, ob eine neue Fassung da ist; ein Tipp auf die gepunktete Ver
 | Avatar | MakeHuman-Körper (Mann 1,79 m, Frau 1,66 m), Haut in drei Tönen, Haare, Augen, Brauen, Wimpern; Shorts bzw. Shorts + Bustier per Shader; lockere Haltung über ein vereinfachtes MakeHuman-Skelett (Linear Blend Skinning nach der Muskelverformung) |
 | Verformung | je Muskel und Seite eigene Maske; Mischung aus 3 × 3 Muskel-/Fett-Formen; Pump als kurzzeitiger Zuschlag; Muskelzuwachs und Fettabbau getrennt gerechnet (Form = D(μ, ω₀) + D(μ₀, ω) − D(μ₀, ω₀)), sonst zieht MakeHumans Gewichtsachse die Muskeln beim Abnehmen mit herunter; V-Form: Lat, Schultern, Brust und Trapez machen den Brustkorb breiter und rücken die Arme mit der Schulter nach außen, die Taille bleibt; Oberschenkel und Waden wachsen um ihre Achse (Knie, Knöchel und Hüfte fest), das Gesäß wölbt sich nach hinten |
 | Training | Pläne (Ganzkörper, Push, Pull, Legs, …), 43 Übungen mit Muskelkoeffizienten, Seite (beide/links/rechts), Gewicht, Wiederholungen, RIR, Schmerz-Markierung |
-| Muskelatlas | Tabs Vorne/Hinten/Seite, Gruppenleiste (Brust bis Waden), Darstellungen *Haut*, *Entwicklung* (Farbskala), *Anatomie* (gebackenes Texturpaket: Muskelformen, Faserverlauf, Faszienlinien, Sehnenplatten, Relief); Muskel antippen → Funktion primär/sekundär, Entwicklungsstand links/rechts, beteiligte Übungen |
+| Muskelatlas | Tabs Vorne/Hinten/Seite, Gruppenleiste (Brust bis Waden), Darstellungen *Haut*, *Entwicklung* (Farbskala), *Anatomie* (Muskelmodell mit echten Muskelformen aus BodyParts3D, Fasern, Sehnen und Knochen; unabhängig vom Körperfett); Muskel antippen → Funktion primär/sekundär, Entwicklungsstand links/rechts, beteiligte Übungen |
 | Evolution | Vorher/Nachher-Vergleich, Rang (Lauch → Adonis → Beast), Archetypen mit Hysterese, Verläufe je Muskel; **Vorschau**: Plan (Ganzkörper, Push/Pull/Legs, Ober-/Unterkörper) 2–5× pro Woche über 12–52 Wochen durch die Engine spielen und den Körper Woche für Woche mitwachsen lassen – ab dem echten Stand, ohne zu speichern. Körperfett ist dabei eine eingestellte Annahme (bleibt / weniger / definiert), kein Modell; »definiert« geht nur bis zur athletischen Form (MakeHuman-Gewicht 0,5), weil die Gewichtsachse darunter den ganzen Körperbau samt Muskeln verkleinert |
 | Coach ATLAS | regelbasiert, vier Stile (Kumpel, Drill, Wissenschaftler, Game-Master); stellt keine Diagnosen |
 | Daten | IndexedDB (Dexie), Rückfall auf localStorage; Export/Import als JSON; alles bleibt auf dem Gerät |
@@ -104,9 +104,33 @@ MH_DATA=/pfad/makehuman/data MH_SYSTEM=/pfad/makehuman-system-assets npm run ass
 `rigs/default.mhskel` und `rigs/default_weights.mhw` für die Haltung),
 `MH_SYSTEM` das System-Asset-Paket (Haut, Haare, Augen, Brauen, Wimpern).
 
-### Anatomie-Texturpaket
+### Muskelmodell (echte Muskelformen)
 
-Die Anatomie-Ansicht nutzt je Geschlecht drei Texturen in `public/modelle/` (`anatomie-{m,w}-farbe.jpg`,
+*Anatomie* und *Entwicklung* zeigen echte Muskeln als eigene 3D-Körper: `public/modelle/muskeln-{m,w}.bin` (linke Hälfte,
+rechts wird beim Laden gespiegelt) und `relief-{m,w}.png` (Hautrelief aus denselben Muskeln). Quelle der Formen ist
+BodyParts3D 4.0. Neu backen:
+
+```sh
+# https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/isa_BP3D_4.0_obj_99.zip in einen Ordner entpacken (136 MB)
+npm run muskeln -- <ordner> m & npm run muskeln -- <ordner> w & wait    # etwa 90 s; ENTWURF=1 rechnet gröber
+```
+
+1. **Zuordnen** (`tools/muskel-daten.ts`): rund 130 Strukturen → Muskeleinheiten der App, Sehnenanteile, Ursprung und Ansatz.
+2. **Ergänzen** (`tools/muskel-kern.ts`): Latissimus und gerader Bauchmuskel fehlen in der Quelle. Der Latissimus entsteht als
+   gespannte Fasern von Dornfortsätzen und Beckenkamm zum Oberarm über der Rumpfhülle, der gerade Bauchmuskel durch
+   Teilung an der Linea semilunaris samt Schaltsehnen. Dazu Kniekappe (Quadrizepssehne, Kniescheibenband) und Tractus als Band.
+3. **Einpassen**: grob über Querschnitte je Körperabschnitt, dann fein über den Abstand Haut → Muskelhülle, stark geglättet.
+   Danach Schichtung (Rückenstrecker unter die Lendenfaszie usw.).
+4. **Fertigstellen**: in keinem Wachstumszustand sichtbare Dreiecke weglassen, Faserrichtung (harmonisches Feld Ursprung →
+   Ansatz), Querlage zur Faser (kleinste Quadrate; bei Fächern konjugiert harmonisch, also ohne Wellen), Sehnen, Verschattung.
+
+Zur Laufzeit (`src/avatar/muskelnetz.ts`) folgt jeder Muskelpunkt vier Punkten der Körperoberfläche; zusätzlich wächst jeder
+Muskel proportional zu seiner Dicke. Körperfett bleibt in dieser Ansicht außen vor. Lädt das Modell nicht, springt die gemalte
+Anatomie ein (Labor: `&modell=alt`).
+
+### Anatomie-Texturpaket (Ersatz)
+
+Die gemalte Anatomie nutzt je Geschlecht drei Texturen in `public/modelle/` (`anatomie-{m,w}-farbe.jpg`,
 `-hoehe.png`, `-karte.png`). Sie werden ohne Grafikprogramm aus dem Körpernetz und den Muskelmasken gebacken:
 
 ```sh
@@ -145,6 +169,10 @@ npm run ao           # tools/ao-backen.mjs, etwa 15 s je Geschlecht (96 Strahlen
 Im Labor lassen sich beide zum Vergleich abschalten: `#labor?...&ao=0&schatten=0`.
 
 ## Lizenz der Körpermodelle
+
+Muskel- und Knochenformen: **BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International**
+([Lizenz](https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html)). Geändert: vereinfacht, an unsere Körper angepasst,
+verdeckte Teile entfernt, Latissimus, gerader Bauchmuskel und Kniekappe ergänzt.
 
 Basisnetz, Targets, Skelett mit Gewichten, Proxies und System-Assets stammen von [MakeHuman](https://static.makehumancommunity.org/makehuman/faq/are_makehuman_files_free.html)
 und stehen unter **CC0**. Die Software-Werkzeuge von MakeHuman (AGPL) werden nicht verwendet; die Pipeline in

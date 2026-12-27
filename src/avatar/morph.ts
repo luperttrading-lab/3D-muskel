@@ -64,8 +64,9 @@ export function breitenFeld(netz: FormNetz, gelenke: Record<string, [number, num
 // Beine und Gesäß: MakeHumans Muskelformen machen den Oberschenkel oben eher schmaler (kantiger statt dicker), und beim
 // Fettabbau schrumpfen die Beine mit. Die Felder lassen Oberschenkel und Wade um ihre Achse wachsen (Muskelbauch in
 // der Mitte, Knie und Knöchel fest) und wölben das Gesäß nach hinten.
-export const OBERSCHENKEL_WACHSTUM = 0.22, WADEN_WACHSTUM = 0.16, GESAESS_WACHSTUM = 0.03;
-export function beinFelder(netz: FormNetz, gelenke: Record<string, [number, number, number]>): { oberschenkel: FormFeld; wade: FormFeld; gesaess: FormFeld } {
+// Dasselbe gilt für den Oberarm: MakeHumans Form legt dort über die ganze Muskelachse nur etwa 5 % zu.
+export const OBERARM_WACHSTUM = 0.15, OBERSCHENKEL_WACHSTUM = 0.22, WADEN_WACHSTUM = 0.16, GESAESS_WACHSTUM = 0.03;
+export function beinFelder(netz: FormNetz, gelenke: Record<string, [number, number, number]>): { oberschenkel: FormFeld; wade: FormFeld; gesaess: FormFeld; oberarm: FormFeld } {
   const n = netz.punkte, P = netz.grund, N = normalen(P, gemeinsameDreiecke(netz));
   const glatt = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const huefte = gelenke['l-upper-leg'], knie = gelenke['l-knee'], knoechel = gelenke['l-ankle'];
@@ -87,6 +88,8 @@ export function beinFelder(netz: FormNetz, gelenke: Record<string, [number, numb
   const oberschenkel = glied(huefte, knie, OBERSCHENKEL_WACHSTUM,
     t => glatt(0.04, 0.32, t) * (1 - glatt(0.82, 1.0, t)) * (0.75 + 0.25 * Math.sin(Math.PI * Math.min(1, Math.max(0, t)))), 0.16);   // Hüfte fest
   const wade = glied(knie, knoechel, WADEN_WACHSTUM, t => glatt(0.02, 0.16, t) * (1 - glatt(0.5, 0.85, t)), 0.1);
+  // Schultergelenk und Ellbogen fest; eng begrenzt, damit die Brustwand nicht mitwandert
+  const oberarm = glied(gelenke['l-shoulder'], gelenke['l-elbow'], OBERARM_WACHSTUM, t => glatt(0.22, 0.5, t) * (1 - glatt(0.68, 0.95, t)), 0.095);
   // Gesäß: Rückseite unter dem Beckenkamm bis zur Gesäßfalte nach hinten wölben
   const g = new Float32Array(3 * n);
   for (let i = 0; i < n; i++) {
@@ -96,7 +99,7 @@ export function beinFelder(netz: FormNetz, gelenke: Record<string, [number, numb
     const hinten = glatt(-0.25, -0.65, nz);
     g[3 * i + 2] = -GESAESS_WACHSTUM * hoehe * quer * hinten;
   }
-  return { oberschenkel, wade, gesaess: { d: g, links } };
+  return { oberschenkel, wade, gesaess: { d: g, links }, oberarm };
 }
 
 export class Verformer {

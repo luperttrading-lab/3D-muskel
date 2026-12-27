@@ -110,3 +110,14 @@ describe('Beine wachsen mit', () => {
     expect(radius(nachher, G['l-knee'], G['l-ankle'], 0.3)).toBeGreaterThan(radius(start, G['l-knee'], G['l-ankle'], 0.3) * 1.05);
   });
 });
+
+describe('Oberarm wächst mit', () => {
+  const feld = beinFelder(daten.koerper, daten.gelenke).oberarm;
+  const arm = (mu: number, omega: number, k: number) => { const v = new Verformer(daten.koerper); v.setzeFelder([{ feld, L: k, R: k }]); v.verforme(() => mu, omega, START); return v.ruhe.slice(); };
+  test('ein Jahr Training mit Fettabbau: Oberarm mindestens 8 % dicker als am Start', () => {
+    expect(oberarmRadius(arm(1.05, 0.5, 0.7))).toBeGreaterThan(oberarmRadius(arm(START.mu, START.omega, 0)) * 1.08);
+  });
+  test('das Feld bewegt die Brustwand nicht', () => {
+    for (let i = 0; i < n; i++) if (Math.abs(daten.koerper.grund[3 * i]) < G['l-shoulder'][0] * 0.8) expect(Math.hypot(feld.d[3 * i], feld.d[3 * i + 1], feld.d[3 * i + 2])).toBeLessThan(0.001);
+  });
+});

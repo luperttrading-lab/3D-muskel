@@ -147,7 +147,7 @@ export function Einstellungen() {
       <Abschnitt titel="Diagnose"><Diagnose /></Abschnitt>
       <Abschnitt titel="Über">
         <div className="text-sm">MuscleAtlas 3D <button className="underline decoration-dotted underline-offset-4 text-akzent-hell" onClick={e => pruefeUpdate(true, e.currentTarget)}>Version {APP_VERSION}</button> <span className="text-xs text-text-3">(antippen prüft auf Updates)</span></div>
-        <p className="text-xs text-text-3 m-0">3D-Körper, Hauttexturen, Augen, Brauen und Haare: MakeHuman-Assets (CC0, makehumancommunity.org). Muskelwerte, Übungsgewichte, Abbaukurven und XP sind Designvorschläge, keine medizinischen oder sportwissenschaftlichen Messwerte.</p>
+        <p className="text-xs text-text-3 m-0">3D-Körper, Hauttexturen, Augen, Brauen und Haare: MakeHuman-Assets (CC0, makehumancommunity.org). Muskel- und Knochenformen: BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International (vereinfacht, an unsere Körper angepasst; Latissimus und gerader Bauchmuskel ergänzt). Muskelwerte, Übungsgewichte, Abbaukurven und XP sind Designvorschläge, keine medizinischen oder sportwissenschaftlichen Messwerte.</p>
       </Abschnitt>
     </div>
   );
