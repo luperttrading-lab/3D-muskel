@@ -1,7 +1,7 @@
 {
   "name": "muscleatlas-3d",
   "private": true,
-  "version": "0.9.5",
+  "version": "0.10.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
@@ -10,7 +10,9 @@
     "test": "vitest run",
     "assets": "node tools/mh-export.mjs $MH_DATA $MH_SYSTEM public/modelle && python3 tools/mh-texturen.py $MH_SYSTEM public/modelle",
     "anatomie": "node tools/anatomie-backen.mjs 2048",
-    "ao": "node tools/ao-backen.mjs"
+    "ao": "node tools/ao-backen.mjs",
+    "muskeln": "node tools/muskel-backen.mjs",
+    "haut": "node tools/haut-backen.mjs"
   },
   "dependencies": {
     "@react-three/drei": "10.7.9",
@@ -22,15 +24,16 @@
     "zustand": "5.0.15"
   },
   "devDependencies": {
-    "vite": "8.3.4",
-    "@vitejs/plugin-react": "6.1.2",
-    "typescript": "7.0.2",
-    "tailwindcss": "4.3.3",
     "@tailwindcss/vite": "4.3.3",
-    "vitest": "5.0.4",
-    "@types/three": "0.186.0",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
-    "fake-indexeddb": "6.2.5"
+    "@types/three": "0.186.0",
+    "@vitejs/plugin-react": "6.1.2",
+    "fake-indexeddb": "6.2.5",
+    "meshoptimizer": "1.0.1",
+    "tailwindcss": "4.3.3",
+    "typescript": "7.0.2",
+    "vite": "8.3.4",
+    "vitest": "5.0.4"
   }
 }

@@ -2,6 +2,8 @@
 import { describe, expect, test } from 'vitest';
 import { entpacke } from '../src/avatar/daten';
 import { Verformer, beinFelder, breitenFeld } from '../src/avatar/morph';
+import { hautZone } from '../src/avatar/hautzone';
+import { wachstumsFelder } from '../src/avatar/wachstum';
 import roh from '../public/modelle/koerper-m.json?raw';
 
 const daten = entpacke(JSON.parse(roh));
@@ -108,5 +110,40 @@ describe('Beine wachsen mit', () => {
     const start = bein(START.mu, START.omega, 0), nachher = bein(1.05, 0.5, 0.7);
     expect(radius(nachher, G['l-upper-leg'], G['l-knee'], 0.5)).toBeGreaterThan(radius(start, G['l-upper-leg'], G['l-knee'], 0.5) * 1.05);
     expect(radius(nachher, G['l-knee'], G['l-ankle'], 0.3)).toBeGreaterThan(radius(start, G['l-knee'], G['l-ankle'], 0.3) * 1.05);
+  });
+});
+
+describe('Oberarm wächst mit', () => {
+  const feld = beinFelder(daten.koerper, daten.gelenke).oberarm;
+  const arm = (mu: number, omega: number, k: number) => { const v = new Verformer(daten.koerper); v.setzeFelder([{ feld, L: k, R: k }]); v.verforme(() => mu, omega, START); return v.ruhe.slice(); };
+  test('ein Jahr Training mit Fettabbau: Oberarm mindestens 8 % dicker als am Start', () => {
+    expect(oberarmRadius(arm(1.05, 0.5, 0.7))).toBeGreaterThan(oberarmRadius(arm(START.mu, START.omega, 0)) * 1.08);
+  });
+  test('das Feld bewegt die Brustwand nicht', () => {
+    for (let i = 0; i < n; i++) if (Math.abs(daten.koerper.grund[3 * i]) < G['l-shoulder'][0] * 0.8) expect(Math.hypot(feld.d[3 * i], feld.d[3 * i + 1], feld.d[3 * i + 2])).toBeLessThan(0.001);
+  });
+});
+
+describe('Hals wächst mit', () => {
+  const feld = wachstumsFelder(daten)[5], a = G['neck'], b = G['head'], u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l2 = u[0] ** 2 + u[1] ** 2 + u[2] ** 2;
+  const mit = (staerke: number) => { const v = new Verformer(daten.koerper); v.setzeFelder([{ feld, L: staerke, R: staerke }]); v.verforme(() => 1.2, 0.5); return v.ruhe.slice(); };
+  // mittlerer Abstand von der Halsachse im unteren Halsdrittel
+  const radius = (P: Float32Array) => {
+    let s = 0, k = 0;
+    for (let i = 0; i < n; i++) {
+      const d = [P[3 * i] - a[0], P[3 * i + 1] - a[1], P[3 * i + 2] - a[2]], t = (d[0] * u[0] + d[1] * u[1] + d[2] * u[2]) / l2;
+      if (t < 0 || t > 0.3) continue;
+      const r = Math.hypot(d[0] - u[0] * t, d[1] - u[1] * t, d[2] - u[2] * t);
+      if (r < 0.085) { s += r; k++; }
+    }
+    return s / k;
+  };
+  test('voll trainierter Nacken: Hals mindestens 10 % dicker', () => {
+    expect(radius(mit(1))).toBeGreaterThan(radius(mit(0)) * 1.1);
+  });
+  test('Gesicht und Schädel bleiben unverändert', () => {
+    const zone = hautZone(daten); let max = 0, zahl = 0;
+    for (let i = 0; i < n; i++) if (zone[i] > 0.9) { zahl++; max = Math.max(max, Math.hypot(feld.d[3 * i], feld.d[3 * i + 1], feld.d[3 * i + 2])); }
+    expect(zahl).toBeGreaterThan(3000); expect(max).toBeLessThan(0.0008);
   });
 });

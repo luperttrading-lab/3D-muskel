@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite';
 
 // Relative Pfade, damit der Build auf jedem statischen HTTPS-Host (Netlify, GitHub Pages, Unterordner) läuft.
 export default defineConfig({
+  assetsInclude: ['**/*.bin'],   // Muskelmodell in den Tests als Datei einbinden
   base: './',
   plugins: [react(), tailwindcss()],
   build: {
