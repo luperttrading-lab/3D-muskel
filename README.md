@@ -136,7 +136,8 @@ Anatomie ein (Labor: `&modell=alt`).
 Der Bäcker misst beim trainierten Körper (μ = 1,25) von jedem Hautpunkt aus den Abstand zur Muskeloberfläche, überspannt
 schmale Furchen, glättet und legt 2,5 mm Haut darüber. Ergebnis: `hautform-{m,w}.bin` (Versatz und Verschattung je Punkt)
 und `relief-{m,w}.png` (Feinheiten unter ~1 cm). Die App blendet beides mit wachsendem Muskel ein und mit Körperfett aus.
-Fehlen die Dateien, bleibt die einfache Körperform.
+Die Brust wird dabei als gewölbte Platte geformt: Umriss vom Muskel, Unterkante beim Mann 2,8 cm unter der Brustwarze (die
+Muskelvorlage endet 1 cm darüber), Rinne am Brustbein. Fehlen die Dateien, bleibt die einfache Körperform.
 
 ### Anatomie-Texturpaket (Ersatz)
 

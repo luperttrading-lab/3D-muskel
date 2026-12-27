@@ -128,12 +128,12 @@ export function Buehne({ children, groesse, akzent, ziel, startAzimut = 0.35, ab
       }}
     >
       <Umgebung />
-      <hemisphereLight args={['#d5e0ff', '#120d0a', 0.8]} />
+      <hemisphereLight args={['#d5e0ff', '#3a281f', 0.8]} />
       {/* Hauptlicht steil von oben vorn, wie im Studio: Brust, Bauch und Schultern werfen Schatten nach unten, das zeigt die Muskelform */}
       <directionalLight position={[1.7, 3.7, 2.0]} intensity={2.5} color="#fff1e4" castShadow
         shadow-mapSize={[2048, 2048]} shadow-bias={-0.0005} shadow-normalBias={0.014} shadow-radius={6} shadow-intensity={0.7}
         shadow-camera-left={-1.3} shadow-camera-right={1.3} shadow-camera-top={1.3} shadow-camera-bottom={-1.3} shadow-camera-near={0.5} shadow-camera-far={9} />
-      <directionalLight position={[-2.6, 1.2, 1.4]} intensity={0.36} color="#9db9ff" />
+      <directionalLight position={[-2.6, 1.2, 1.4]} intensity={0.36} color="#c2d0ff" />
       <directionalLight position={[-1.5, 2.4, -2.6]} intensity={1.15} color="#e3e9ff" />
       <Suspense fallback={ladeAnzeige ?? null}>
         {children}

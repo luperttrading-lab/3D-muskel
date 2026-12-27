@@ -146,7 +146,7 @@ function kleidMaterial(map: THREE.Texture, akzent: THREE.Color, gelenke: Koerper
         vec3 hautFarbe = diffuseColor.rgb;
         // Furchen zwischen den Muskeln: weniger Licht, etwas wärmer (Licht streut durch die Haut)
         float furche = (1.0 - uFarbAnteil) * (1.0 - uUnterlage) * (1.0 - kleid) * (1.0 - vAO);
-        diffuseColor.rgb *= 0.88 * exp(-furche * vec3(1.0, 1.4, 1.5));
+        diffuseColor.rgb *= 0.9 * exp(-furche * vec3(0.35, 0.5, 0.55));
         diffuseColor.rgb = mix(diffuseColor.rgb, uKleid, kleid * (1.0 - uFarbAnteil));
         vec3 nachKleid = diffuseColor.rgb;
         diffuseColor.rgb = mix(diffuseColor.rgb, farbe * (1.0 - 0.4 * kleid * (1.0 - uAnatomie)), uFarbAnteil);   // Kleidung bleibt als dunklere Zone erkennbar
