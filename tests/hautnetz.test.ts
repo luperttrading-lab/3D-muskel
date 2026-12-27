@@ -44,7 +44,7 @@ describe.each([['m', rohM, formM], ['w', rohW, formW]])('Hautnetz %s', (_, roh, 
     expect(falsch).toBe(0);
     for (const x of f.versatz) if (x > 0.004) aussen++;
     expect(aussen).toBeGreaterThan(3000);      // die Muskeln heben die Haut wirklich an
-    expect(Math.max(...f.versatz)).toBeLessThan(0.021);
+    expect(Math.max(...f.versatz)).toBeLessThan(0.032);
     expect(() => entpackeHautform(new ArrayBuffer(12), h)).toThrow();
   });
 });

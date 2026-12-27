@@ -94,7 +94,7 @@ export class HautVerformer {
 
 // ---------- gebackene Hautform ----------
 export const FORM_MU = 1.25;               // Muskelstand, für den die Hautform gebacken ist
-export const FORM_STUFE = 0.00016;         // Meter je Zählschritt (Int8)
+export const FORM_STUFE = 0.00025;         // Meter je Zählschritt (Int8)
 export interface Hautform { versatz: Float32Array; frei: Float32Array }   // Meter entlang der Normalen; Umgebungslicht 0..1
 export function entpackeHautform(puffer: ArrayBuffer, h: HautNetz): Hautform {
   const n = new DataView(puffer).getUint32(0, true);

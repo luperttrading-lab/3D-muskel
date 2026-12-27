@@ -62,6 +62,20 @@ describe.each(['m', 'w'] as const)('Muskelmodell %s', g => {
       expect(b, id).toBeGreaterThan(a); expect(c, id).toBeGreaterThan(b * 1.03);
     }
   });
+  // Hub entlang der Ruhenormalen: dickstes Viertel des Muskels gegen dünnstes Viertel (Muskelbauch gegen Rand)
+  const woelbung = (id: string, mu: number) => {
+    const R = stelle(netz.bindung.mu), N = v.nor.slice(), P = stelle(mu), e = einheitIndex(id, 'L'), l: { d: number; h: number }[] = [];
+    for (let i = 0; i < netz.punkte; i++) if (netz.einheit[i] === e && netz.art[4 * i] > 200) l.push({ d: netz.bauch[i], h: 1000 * [0, 1, 2].reduce((s, k) => s + (P[3 * i + k] - R[3 * i + k]) * N[3 * i + k], 0) });
+    l.sort((a, b) => a.d - b.d); const m = (a: typeof l) => a.reduce((s, x) => s + x.h, 0) / a.length, q = Math.floor(l.length / 4);
+    return m(l.slice(-q)) - m(l.slice(0, q));
+  };
+  test('flache Muskeln bekommen mit dem Training sichtbares Volumen (mm Wölbung bei μ = 1,2)', () => {
+    const w = Object.fromEntries(['brust_u', 'brust_o', 'delt_v', 'delt_s', 'trapez_o', 'lat', 'glut_max', 'bizeps'].map(id => [id, woelbung(id, 1.2)]));
+    const alle = JSON.stringify(Object.fromEntries(Object.entries(w).map(([id, x]) => [id, +x.toFixed(1)])));
+    for (const [id, mm] of [['brust_u', 8], ['brust_o', 3], ['delt_v', 3.5], ['trapez_o', 3], ['lat', 2], ['glut_max', 4]] as const) expect(w[id], `${id} in ${alle}`).toBeGreaterThan(mm);
+    // nichts Unförmiges: höchstens 2 cm
+    for (const [id, x] of Object.entries(w)) expect(x, id).toBeLessThan(20);
+  });
   test('beim Untrainierten stülpt sich das Sehnenband am Oberschenkel nicht um', () => {
     const P = stelle(0.42), R = netz.ruhe, T = netz.dreiecke; let falsch = 0, zahl = 0;
     const normale = (Q: Float32Array, t: number) => { const [a, b, c] = [3 * T[t], 3 * T[t + 1], 3 * T[t + 2]], u = [0, 1, 2].map(k => Q[b + k] - Q[a + k]), w = [0, 1, 2].map(k => Q[c + k] - Q[a + k]); return [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]; };

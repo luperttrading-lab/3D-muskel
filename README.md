@@ -126,7 +126,9 @@ npm run haut                                                            # danach
 
 Zur Laufzeit (`src/avatar/muskelnetz.ts`) folgt jeder Muskelpunkt vier Punkten der Körperoberfläche; zusätzlich wächst jeder
 Muskel proportional zu seiner Dicke; bringt die Körperform schon genug mit, kommt nichts dazu (`berechneZuschlag`), beim
-Untrainierten ist das Schrumpfen auf 2 mm begrenzt. Der Oberarm hat dafür ein eigenes Wachstumsfeld (`morph.ts`). Körperfett bleibt in dieser Ansicht außen vor. Lädt das Modell nicht, springt die gemalte
+Untrainierten ist das Schrumpfen auf 2 mm begrenzt. Flache Muskeln (Brust, Schultern, Nacken, Latissimus, Gesäß, Bauch) sind in
+der Vorlage nur wenige Millimeter dick und bekämen so kaum Volumen; sie wachsen mit einem Faktor je Muskel (`wuchsFaktor`,
+Brust beim Mann 3,4-fach). Oberarm und Hals haben eigene Wachstumsfelder (`morph.ts`, `wachstum.ts`). Körperfett bleibt in dieser Ansicht außen vor. Lädt das Modell nicht, springt die gemalte
 Anatomie ein (Labor: `&modell=alt`).
 
 **Hautansicht** (`src/avatar/hautnetz.ts`, `tools/haut-kern.ts`): Das Körpernetz hat an Rumpf und Gliedern Kanten von 2 bis

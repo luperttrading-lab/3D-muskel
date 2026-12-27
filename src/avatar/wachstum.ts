@@ -3,21 +3,26 @@
 import { einheitIndex, SEITEN } from '../engine/muskeln';
 import type { KoerperDaten } from './daten';
 import { gemeinsameDreiecke } from './masken';
-import { beinFelder, breitenFeld, type FormFeld } from './morph';
+import { hautZone } from './hautzone';
+import { beinFelder, breitenFeld, halsFeld, type FormFeld } from './morph';
 
-// V-Form des Oberkörpers, Oberschenkel, Wade, Gesäß, Oberarm
+// V-Form des Oberkörpers, Oberschenkel, Wade, Gesäß, Oberarm, Hals
 const FELD_IDS: [string, number][][] = [
   [['lat', 0.3], ['delt_s', 0.15], ['delt_v', 0.08], ['delt_h', 0.08], ['brust_u', 0.12], ['brust_o', 0.06], ['trapez_o', 0.08], ['trapez_m', 0.05], ['serratus', 0.08]],
   [['rect_fem', 0.2], ['vast_lat', 0.2], ['vast_med', 0.15], ['hamstrings', 0.25], ['adduktoren', 0.15], ['sartorius', 0.05]],
   [['gastro', 0.5], ['soleus', 0.35], ['tibialis', 0.15]],
   [['glut_max', 0.7], ['glut_med', 0.3]],
   [['bizeps', 0.4], ['trizeps', 0.45], ['brachialis', 0.15]],
+  [['trapez_o', 0.7], ['trapez_m', 0.3]],
 ];
 const feldIdx = FELD_IDS.map(ids => SEITEN.map(s => ids.map(([id, w]) => [einheitIndex(id, s), w] as [number, number])));
 
 export function wachstumsFelder(daten: KoerperDaten): FormFeld[] {
   const bein = beinFelder(daten.koerper, daten.gelenke);
-  return [breitenFeld(daten.koerper, daten.gelenke, daten.haut, daten.skelett), bein.oberschenkel, bein.wade, bein.gesaess, bein.oberarm];
+  // Hals: am Übergang zum Kopf auf null, damit Gesicht, Haaransatz und Ohren bleiben, wo Haare und Augen sitzen
+  const hals = halsFeld(daten.koerper, daten.gelenke), zone = hautZone(daten);
+  for (let i = 0; i < zone.length; i++) for (let k = 0; k < 3; k++) hals.d[3 * i + k] *= 1 - zone[i];
+  return [breitenFeld(daten.koerper, daten.gelenke, daten.haut, daten.skelett), bein.oberschenkel, bein.wade, bein.gesaess, bein.oberarm, hals];
 }
 // Das Oberteil der Frau spannt sich glatt über die Brust: Die vorderste Stelle wird im Umkreis von 5 cm eingeebnet.
 export function stoffFeld(daten: KoerperDaten): FormFeld {

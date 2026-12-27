@@ -5,6 +5,7 @@
 // Muskel in die Dicke, proportional zu seiner eigenen Dicke. Körperfett spielt hier keine Rolle: Fett liegt über dem Muskel.
 import type { Geschlecht, KoerperDaten } from './daten';
 import { Verformer } from './morph';
+import { EINHEITEN } from '../engine/muskeln';
 
 interface Abschnitt { off: number; n: number; typ: string }
 export interface MuskelNetzDaten {
@@ -62,6 +63,16 @@ export function ladeMuskeln(g: Geschlecht, basis = import.meta.env.BASE_URL): Pr
 // klaffen Spalten). DICKE_SOLL/SCHWUND_SOLL: so viel muss zusammen mit der Körperform mindestens herauskommen. Die Körperform
 // allein verteilt den Zuwachs ungleich – beim Mann würde der Bizeps mit dem Training sonst dünner.
 export const DICKENWACHSTUM = 0.28, DICKENSCHWUND = 0.1, DICKE_SOLL = 0.5, SCHWUND_SOLL = 0.25, ZUSCHLAG_MAX = 0.6;
+// Flache Muskeln (Brust, Schulter, Nacken, Latissimus, Gesäß, Bauch) sind in der Vorlage nur wenige Millimeter dick. Wachstum
+// proportional zur eigenen Dicke gäbe bei ihnen Bruchteile eines Millimeters – die Brust bliebe flach, während Arme und Beine
+// zulegen. Faktor je Muskel auf die wirksame Dicke; gilt auch im Bäcker (Sichtbarkeit) und damit für die Hautform.
+const WUCHS_FAKTOR: Record<string, number> = {
+  brust_u: 3.4, brust_o: 3.4, delt_v: 3, delt_s: 2, delt_h: 2, trapez_o: 4.5, trapez_m: 2.5, lat: 8, glut_max: 2, glut_med: 1.5,
+  bauch_g: 2.5, bauch_s: 2, serratus: 2.5,
+};
+// Bei der Frau bringt die Körperform an Brust und Nacken anderes mit: Brust weniger (liegt unter der Brustdrüse), Nacken und vordere Schulter mehr
+const WUCHS_FAKTOR_W: Record<string, number> = { brust_u: 2.2, brust_o: 2.4, trapez_o: 7, delt_v: 4 };
+export const wuchsFaktor = (id: string, g: Geschlecht) => (g === 'w' ? WUCHS_FAKTOR_W[id] : undefined) ?? WUCHS_FAKTOR[id] ?? 1;
 // Beim Untrainierten höchstens so viele Meter unter die Bindungslage, sonst tauchen flache Muskeln unter die Unterlage
 const SCHWUND_MAX = 0.002;
 
@@ -70,7 +81,8 @@ export class MuskelVerformer {
   readonly nor: Float32Array;
   private readonly bezug: Float32Array;     // Körperoberfläche im Bindungszustand
   private readonly ruheN: Float32Array;
-  private readonly wuchs: Float32Array;     // wirksame Dicke je Punkt
+  private readonly wuchs: Float32Array;     // wirksame Dicke je Punkt fürs Wachstum (mit Faktor je Muskel)
+  private readonly duenn: Float32Array;     // … fürs Schrumpfen unter den Bindungszustand (ohne Faktor)
   private readonly zuschlag = new Float32Array(256);   // je Einheit: Anteil der Muskeldicke, der zusätzlich aufgetragen wird
   constructor(readonly netz: MuskelNetzDaten, koerper: KoerperDaten, poseM: Float32Array | null) {
     const v = new Verformer(koerper.koerper);
@@ -82,18 +94,20 @@ export class MuskelVerformer {
     this.normalen();
     this.ruheN = this.nor.slice();
     // Verdeckte Stellen (tiefe Muskeln, Furchen) wachsen kaum, sonst stoßen tiefe Muskeln durch die Sehnen darüber
-    this.wuchs = netz.bauch.map((d, i) => d * Math.min(1, netz.art[4 * i + 2] / 90));
+    const faktor = new Float32Array(256).fill(1); for (const e of EINHEITEN) faktor[e.index] = wuchsFaktor(e.id, koerper.geschlecht);
+    this.duenn = netz.bauch.map((d, i) => d * Math.min(1, netz.art[4 * i + 2] / 90));
+    this.wuchs = this.duenn.map((d, i) => d * faktor[netz.einheit[i]]);
   }
   // koerper: aktuelle Körperoberfläche (gemeinsame Punkte) bei Bindungsfett; mu je Einheit
   verforme(koerper: Float32Array, mu: Float32Array) {
-    const { nr, gew, ruhe, einheit, punkte, art } = this.netz, { bezug: B, ruheN: N, pos: P, zuschlag, wuchs } = this;
+    const { nr, gew, ruhe, einheit, punkte, art } = this.netz, { bezug: B, ruheN: N, pos: P, zuschlag, wuchs, duenn } = this;
     this.berechneZuschlag(koerper, mu);
     for (let i = 0; i < punkte; i++) {
       let x = ruhe[3 * i], y = ruhe[3 * i + 1], z = ruhe[3 * i + 2];
       for (let k = 4 * i; k < 4 * i + 4; k++) { const w = gew[k], q = 3 * nr[k]; x += w * (koerper[q] - B[q]); y += w * (koerper[q + 1] - B[q + 1]); z += w * (koerper[q + 2] - B[q + 2]); }
       const e = einheit[i];
       // Sehnenbänder (Tractus) werden vom Muskel darunter nach außen gedrückt, schrumpfen aber nicht: Das dünne Band würde sich umstülpen
-      if (e && (zuschlag[e] > 0 || art[4 * i] > 200)) { const d = zuschlag[e] * wuchs[i]; x += d * N[3 * i]; y += d * N[3 * i + 1]; z += d * N[3 * i + 2]; }
+      if (e && (zuschlag[e] > 0 || art[4 * i] > 200)) { const d = zuschlag[e] * (zuschlag[e] > 0 ? wuchs[i] : duenn[i]); x += d * N[3 * i]; y += d * N[3 * i + 1]; z += d * N[3 * i + 2]; }
       P[3 * i] = x; P[3 * i + 1] = y; P[3 * i + 2] = z;
     }
     this.normalen();
@@ -102,9 +116,9 @@ export class MuskelVerformer {
   // S = Σ (u − ū)·n (ū = Verschiebung des ganzen Muskels, zählt nicht). Es fehlt der Rest bis zum Sollwert:
   //   Zuschlag = Soll·Δμ − S / Σ Dicke
   private berechneZuschlag(koerper: Float32Array, mu: Float32Array) {
-    const { nr, gew, einheit, punkte, bindung, art } = this.netz, { bezug: B, ruheN: N, zuschlag, wuchs } = this, m = mu.length, s = new Float64Array(m * 9);
+    const { nr, gew, einheit, punkte, bindung, art } = this.netz, { bezug: B, ruheN: N, zuschlag } = this, m = mu.length, s = new Float64Array(m * 9);
     for (let i = 0; i < punkte; i++) {
-      const e = 9 * einheit[i]; if (!e || !wuchs[i] || art[4 * i] < 200) continue;
+      const e = 9 * einheit[i], wuchs = mu[einheit[i]] > bindung.mu ? this.wuchs : this.duenn; if (!e || !wuchs[i] || art[4 * i] < 200) continue;
       let x = 0, y = 0, z = 0;
       for (let k = 4 * i; k < 4 * i + 4; k++) { const w = gew[k], q = 3 * nr[k]; x += w * (koerper[q] - B[q]); y += w * (koerper[q + 1] - B[q + 1]); z += w * (koerper[q + 2] - B[q + 2]); }
       const nx = N[3 * i], ny = N[3 * i + 1], nz = N[3 * i + 2];

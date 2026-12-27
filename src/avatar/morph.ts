@@ -102,6 +102,24 @@ export function beinFelder(netz: FormNetz, gelenke: Record<string, [number, numb
   return { oberschenkel, wade, gesaess: { d: g, links }, oberarm };
 }
 
+// Hals und Nacken: MakeHumans Muskelformen lassen den Hals fast unverändert, neben breiten Schultern wirkt er dann zu dünn.
+// Radiales Wachstum um die Halsachse; läuft zum Kiefer und zu den Schultern hin aus, der Kopf bleibt unberührt.
+export const HALS_WACHSTUM = 0.14;
+export function halsFeld(netz: FormNetz, gelenke: Record<string, [number, number, number]>): FormFeld {
+  const n = netz.punkte, P = netz.grund, a = gelenke['neck'], b = gelenke['head'], u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l2 = u[0] ** 2 + u[1] ** 2 + u[2] ** 2;
+  const glatt = (x0: number, x1: number, x: number) => { const t = Math.min(1, Math.max(0, (x - x0) / (x1 - x0))); return t * t * (3 - 2 * t); };
+  const d = new Float32Array(3 * n), links = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    links[i] = P[3 * i] >= 0 ? 1 : 0;
+    const dx = P[3 * i] - a[0], dy = P[3 * i + 1] - a[1], dz = P[3 * i + 2] - a[2], t = (dx * u[0] + dy * u[1] + dz * u[2]) / l2;
+    const rx = dx - u[0] * t, ry = dy - u[1] * t, rz = dz - u[2] * t, r = Math.hypot(rx, ry, rz);
+    const w = HALS_WACHSTUM * glatt(-0.7, -0.15, t) * (1 - glatt(0.3, 0.7, t)) * (1 - glatt(0.07, 0.115, r));
+    if (w <= 0) continue;
+    d[3 * i] = w * rx; d[3 * i + 1] = w * ry; d[3 * i + 2] = w * rz;
+  }
+  return { d, links };
+}
+
 export class Verformer {
   readonly netz: FormNetz;
   readonly ruhe: Float32Array;         // gemeinsame Punkte in der Ruhehaltung (A-Pose), nach der Muskelverformung

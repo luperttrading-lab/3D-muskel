@@ -214,7 +214,7 @@ function kleidMaterial(map: THREE.Texture, akzent: THREE.Color, gelenke: Koerper
         float unterlage = uUnterlage * (1.0 - smoothstep(0.35, 0.75, vHautZone));
         diffuseColor.rgb = mix(diffuseColor.rgb, hautFarbe, uUnterlage * smoothstep(0.35, 0.75, vHautZone));
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.26, 0.29, 0.36), uUnterlageKuehl * smoothstep(0.35, 0.75, vHautZone));
-        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.115, 0.020, 0.017), vec3(0.035, 0.042, 0.065), uUnterlageKuehl), unterlage);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.185, 0.036, 0.030), vec3(0.035, 0.042, 0.065), uUnterlageKuehl), unterlage);
         hoehe *= 1.0 - uUnterlage;
         hoehle = max(hoehle, unterlage);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>

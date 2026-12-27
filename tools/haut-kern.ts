@@ -17,7 +17,7 @@ import { basis, glatt, halbkugel, klemme, nachbarn, punkt, Strahlbaum, type V3 }
 
 const MU0 = 0.42;                 // Startmuskel der App
 const HAUTDICKE = 0.0025;         // Haut mit wenig Fett über dem Muskel
-const VOR = 0.028, TIEFE = 0.075; // Strahl: Start vor der Haut, Länge
+const VOR = 0.045, TIEFE = 0.095; // Strahl: Start vor der Haut, Länge
 export const RELIEF_STUFE = 7e-5;
 
 export function backeHaut(g: 'm' | 'w', muskelBin: ArrayBuffer, GR = 1024): { form: Buffer; relief: Uint8Array } {
@@ -62,15 +62,17 @@ export function backeHaut(g: 'm' | 'w', muskelBin: ArrayBuffer, GR = 1024): { fo
   const band = (y: number, a: number, b: number) => glatt(a - 0.02, a + 0.02, y) * (1 - glatt(b - 0.02, b + 0.02, y));
   const stoff = (i: number) => (1 - arm[i]) * Math.max(band(Y[i], hoseU, hoseO), frau ? band(Y[i], rumpf(0.5), rumpf(0.8)) : 0);
   const brustkorb = (i: number) => (1 - arm[i]) * glatt(rumpf(0.5), rumpf(0.62), Y[i]) * (1 - glatt(rumpf(1), rumpf(1.05), Y[i])) * (Z[i] > mk.schulter[2] ? 1 : 0);
-  const glattH = eng.map((x, i) => { const w = Math.max(achsel(i), stoff(i), 0.45 * (1 - glatt(0.2, 0.6, arm[i])) * glatt(mk.huefte[1], mk.huefte[1] + 0.05, Y[i])); return x + w * (breit[i] - x); });
+  const glattH = eng.map((x, i) => { const w = Math.max(achsel(i), stoff(i), 0.3 * (1 - glatt(0.2, 0.6, arm[i])) * glatt(mk.huefte[1], mk.huefte[1] + 0.05, Y[i])); return x + w * (breit[i] - x); });
   // Wo die Haut den Muskeln nicht folgt: Hautzonen, Hals zum Teil, Achselhöhle und Schritt (Hautfalten), und wo der Muskel tief unter Fett liegt
   const folgt = (i: number) => {
     if (zone[i] >= 0.98 || Number.isNaN(glattH[i])) return 0;
     const hals = 0.6 * glatt(mk.hals + 0.0, mk.hals + 0.05, Y[i]) * (X[i] < 0.12 ? 1 : 0), dS = Math.hypot(X[i] / 1.4, Y[i] - mk.huefte[1] + 0.05, 0.7 * Z[i]);
     return (1 - zone[i]) * (1 - hals) * (1 - 0.7 * achsel(i)) * (1 - 0.6 * knie(i)) * glatt(0.05, 0.12, dS) * (1 - glatt(0.012, 0.022, -glattH[i]));
   };
-  const form = new Float32Array(n); for (const i of frei) if (!Number.isNaN(glattH[i])) { const f = klemme((glattH[i] + HAUTDICKE) * folgt(i), -0.02, 0.02); form[i] = f + stoff(i) * (Math.max(f, 0) - f); }   // Stoff sinkt nicht in die Leiste ein
+  const form = new Float32Array(n); for (const i of frei) if (!Number.isNaN(glattH[i])) { const f = klemme((glattH[i] + HAUTDICKE) * folgt(i), -0.02, 0.03); form[i] = f + stoff(i) * (Math.max(f, 0) - f); }   // Stoff sinkt nicht in die Leiste ein
   const formG = gauss(form, 0.006);
+  // Stoff überspannt auch größere Mulden (Leiste, zwischen den Gesäßhälften)
+  const formS = gauss(formG, 0.02); for (const i of frei) formG[i] += stoff(i) * (formS[i] - formG[i]);
   const st = [...frei].map(i => formG[i]).sort((a, b) => a - b), qn = (p: number) => (1000 * st[Math.floor(p * (st.length - 1))]).toFixed(1);
   console.log(g, `Hautform: ${n} Punkte, ${h.dreiecke.length / 3} Dreiecke; Versatz mm 1/10/50/90/99 %:`, qn(0.01), qn(0.1), qn(0.5), qn(0.9), qn(0.99), '; ohne Treffer', frei.filter(i => Number.isNaN(H[i])).length);
   // Verschattung der trainierten Haut im Nahbereich: je Punkt der freie Anteil einer Halbkugel

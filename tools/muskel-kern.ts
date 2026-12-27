@@ -5,7 +5,7 @@ import { entpacke, type KoerperDaten } from '../src/avatar/daten';
 import { gemeinsameDreiecke } from '../src/avatar/masken';
 import { Verformer } from '../src/avatar/morph';
 import { hautZone } from '../src/avatar/hautzone';
-import { DICKENSCHWUND, DICKE_SOLL } from '../src/avatar/muskelnetz';
+import { DICKENSCHWUND, DICKE_SOLL, wuchsFaktor } from '../src/avatar/muskelnetz';
 import { LOCKER, poseMatrizen } from '../src/avatar/pose';
 import { einheitIndex } from '../src/engine/muskeln';
 import { TEILE, WIRBEL, type Teil } from './muskel-daten';
@@ -527,7 +527,7 @@ export function fertigstellen(alle: Stueck[], zk: Ziel): Ausgabe {
     const K = vf.pos.slice(), Q: number[] = [], D: number[] = [], lagen: Float64Array[] = [], faktor = (mu > BINDUNG.mu ? DICKE_SOLL : DICKENSCHWUND) * (mu - BINDUNG.mu);
     stuecke.forEach((s, q) => {
       const L = Float64Array.from(s.P), { N, d } = dicke[q];
-      for (let i = 0; i < d.length; i++) { for (const { i: j, w } of koppel(s, punkt(s.P, i))) for (let k = 0; k < 3; k++) L[3 * i + k] += w * (K[3 * j + k] - zk.P[3 * j + k]); if (s.teil.einheit) for (let k = 0; k < 3; k++) L[3 * i + k] += faktor * d[i] * N[3 * i + k]; }
+      for (let i = 0; i < d.length; i++) { for (const { i: j, w } of koppel(s, punkt(s.P, i))) for (let k = 0; k < 3; k++) L[3 * i + k] += w * (K[3 * j + k] - zk.P[3 * j + k]); if (s.teil.einheit) for (let k = 0; k < 3; k++) L[3 * i + k] += faktor * (mu > BINDUNG.mu ? wuchsFaktor(s.teil.einheit, zk.daten.geschlecht) : 1) * d[i] * N[3 * i + k]; }
       lagen.push(L);
       for (const sp of s.teil.mitte ? [1] : [1, -1]) { const o = Q.length / 3; for (let i = 0; i < L.length; i += 3) Q.push(sp * L[i], L[i + 1], L[i + 2]); for (const t of s.T) D.push(t + o); }
     });
