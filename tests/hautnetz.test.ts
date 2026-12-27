@@ -4,10 +4,12 @@ import formW from '../public/modelle/hautform-w.bin?inline';
 import rohM from '../public/modelle/koerper-m.json?raw';
 import rohW from '../public/modelle/koerper-w.json?raw';
 import { entpacke } from '../src/avatar/daten';
-import { entpackeHautform, HautVerformer, KANTE_MAX, setzeFort, stammUV, verfeinere } from '../src/avatar/hautnetz';
+import { entpackeHautform, FORM_MU, HautVerformer, KANTE_MAX, setzeFort, stammUV, verfeinere } from '../src/avatar/hautnetz';
 import { hautZone } from '../src/avatar/hautzone';
 import { gemeinsameDreiecke, normalen } from '../src/avatar/masken';
 import { Verformer } from '../src/avatar/morph';
+import { feldStaerken, wachstumsFelder } from '../src/avatar/wachstum';
+import { ANZAHL_EINHEITEN } from '../src/engine/muskeln';
 
 const puffer = (url: string) => { const s = atob(url.slice(url.indexOf(',') + 1)), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b.buffer; };
 
@@ -74,5 +76,27 @@ describe('Brustform Mann', () => {
     const innen = hoehe(0.045, WARZE[1] - 0.012);
     expect(innen).toBeGreaterThan(8);
     expect(innen - hoehe(0.045, WARZE[1] - 0.055)).toBeGreaterThan(5);
+  });
+});
+
+// Bei echten Armen läuft die Schulter ohne Absatz in Bizeps und Trizeps über (Vergleich mit Fotos trainierter Männer).
+describe.each([['m', rohM, formM], ['w', rohW, formW]])('Oberarm %s', (_, roh, bin) => {
+  const daten = entpacke(JSON.parse(roh)), k = daten.koerper, h = verfeinere(k, hautZone(daten)), f = entpackeHautform(puffer(bin), h), hv = new HautVerformer(h), v = new Verformer(k), G = daten.gelenke;
+  const S = G['l-shoulder'], E = G['l-elbow'], u = [E[0] - S[0], E[1] - S[1], E[2] - S[2]], L = Math.hypot(...u), mu = new Float32Array(ANZAHL_EINHEITEN).fill(FORM_MU);
+  v.setzeFelder(feldStaerken(wachstumsFelder(daten), mu, 0.42)); v.verforme(() => FORM_MU, 0.5, { mu: 0.42, omega: 0.5 }); hv.verforme(v.ruhe, normalen(v.ruhe, gemeinsameDreiecke(k)), f.versatz);
+  // mittlerer Halbmesser (mm) auf der Außenseite des linken Arms bei t (0 = Schulter, 1 = Ellbogen)
+  const radius = (t: number) => {
+    let s = 0, z = 0;
+    for (let i = 0; i < h.punkte; i++) {
+      const p = [hv.pos[3 * i] - S[0], hv.pos[3 * i + 1] - S[1], hv.pos[3 * i + 2] - S[2]], q = (p[0] * u[0] + p[1] * u[1] + p[2] * u[2]) / (L * L); if (Math.abs(q - t) > 0.03) continue;
+      const r = [p[0] - q * u[0], p[1] - q * u[1], p[2] - q * u[2]], l = Math.hypot(...r); if (l > 0.12 || r[0] < 0.3 * l) continue;
+      s += l; z++;
+    }
+    expect(z).toBeGreaterThan(8); return 1000 * s / z;
+  };
+  test('keine Einschnürung unter der Schulter', () => {
+    const R = Array.from({ length: 9 }, (_, i) => radius(0.3 + 0.05 * i)), text = R.map(x => x.toFixed(1)).join(' ');
+    // jeder Wert erreicht mindestens 97 % des kleineren der beiden Höchstwerte links und rechts davon
+    for (let i = 1; i < R.length - 1; i++) expect(R[i], text).toBeGreaterThan(0.97 * Math.min(Math.max(...R.slice(0, i)), Math.max(...R.slice(i + 1))));
   });
 });

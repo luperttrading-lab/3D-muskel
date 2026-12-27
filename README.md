@@ -137,7 +137,9 @@ Der Bäcker misst beim trainierten Körper (μ = 1,25) von jedem Hautpunkt aus d
 schmale Furchen, glättet und legt 2,5 mm Haut darüber. Ergebnis: `hautform-{m,w}.bin` (Versatz und Verschattung je Punkt)
 und `relief-{m,w}.png` (Feinheiten unter ~1 cm). Die App blendet beides mit wachsendem Muskel ein und mit Körperfett aus.
 Die Brust wird dabei als gewölbte Platte geformt: Umriss vom Muskel, Unterkante beim Mann 2,8 cm unter der Brustwarze (die
-Muskelvorlage endet 1 cm darüber), Rinne am Brustbein. Fehlen die Dateien, bleibt die einfache Körperform.
+Muskelvorlage endet 1 cm darüber), Rinne am Brustbein. Am Arm kommt eine runde Schulterkappe dazu, und die Einschnürung zwischen Schulter und Bizeps/Trizeps wird
+aufgefüllt (obere konvexe Hülle des Halbmessers je Winkelsektor). Maßstab sind gemeinfreie Fotos trainierter Männer (Wellcome
+Collection) und die Körpermaße der Studie ANSUR II. Fehlen die Dateien, bleibt die einfache Körperform.
 
 ### Anatomie-Texturpaket (Ersatz)
 

@@ -94,6 +94,8 @@ export class HautVerformer {
 
 // ---------- gebackene Hautform ----------
 export const FORM_MU = 1.25;               // Muskelstand, für den die Hautform gebacken ist
+// Wie weit sich die Haut über die Muskelform spannt: 0 beim Startmuskel, 1 beim Muskelstand der Hautform; Fett dämpft (fett: 1 = wenig, 0 = viel)
+export const spannung = (mu: number, muStart: number, fett: number) => Math.min(1.25, Math.max(0, (mu - muStart) / (FORM_MU - muStart))) * (0.35 + 0.65 * fett);
 export const FORM_STUFE = 0.00025;         // Meter je Zählschritt (Int8)
 export interface Hautform { versatz: Float32Array; frei: Float32Array }   // Meter entlang der Normalen; Umgebungslicht 0..1
 export function entpackeHautform(puffer: ArrayBuffer, h: HautNetz): Hautform {

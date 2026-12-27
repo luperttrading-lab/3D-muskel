@@ -8,7 +8,7 @@ import type { Begleiter, KoerperDaten } from './daten';
 import { berechneAnatomie, berechneMasken, hauptEinheit, MAX_JE_PUNKT, type Masken } from './masken';
 import { Verformer, muskelProPunkt } from './morph';
 import { feldStaerken, stoffFeld, wachstumsFelder } from './wachstum';
-import { FORM_MU, HautVerformer, ladeHautform, setzeFort, stammUV, verfeinere, type Hautform } from './hautnetz';
+import { HautVerformer, ladeHautform, setzeFort, spannung, stammUV, verfeinere, type Hautform } from './hautnetz';
 import { poseMatrizen } from './pose';
 import { EINHEITEN, einheitIndex, SEITEN } from '../engine/muskeln';
 import { atlasFarbe } from '../ui/farben';
@@ -494,7 +494,7 @@ export function AvatarModell({ daten, zustand, darstellung, auswahl, hautton, ak
     // Haut: spannt sich mit wachsendem Muskel und sinkendem Fett über die Muskelform. In der Muskelansicht zieht sie sich
     // außerhalb von Kopf, Händen und Füßen als Unterlage unter die Muskeln zurück.
     const nk = daten.koerper.punkte, form = hautform.current, tief = m2?.v.netz.tief, muStart = zustand.bezug?.mu ?? 0.42;
-    for (let i = 0; i < nk; i++) versatz[i] = form ? (1 - frei) * Math.min(1.25, Math.max(0, (muPunkt(i) - muStart) / (FORM_MU - muStart))) * (0.35 + 0.65 * fett) : 0;
+    for (let i = 0; i < nk; i++) versatz[i] = form ? (1 - frei) * spannung(muPunkt(i), muStart, fett) : 0;
     setzeFort(versatz, fein.netz.kanten, nk);
     // Verschattung: Grundform mal Furchen der trainierten Haut, so weit die Haut über die Muskeln gespannt ist
     const ao = attr.ao.array as Float32Array, qf = fein.netz.quelle;
