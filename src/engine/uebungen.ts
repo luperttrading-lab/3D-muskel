@@ -79,7 +79,7 @@ export function hauptmuskel(uebung: Uebung): string {
 // Trainingspläne: [Übung, Sätze]
 export interface Plan { id: string; name: string; beschreibung: string; uebungen: [string, number][] }
 export const PLAENE: Plan[] = [
-  { id: 'ganzkoerper', name: 'Ganzkörper', beschreibung: 'Alle großen Muskelgruppen, 2–3× pro Woche', uebungen: [['kniebeuge', 3], ['bankdruecken', 3], ['rudern', 3], ['schulterdruecken', 2], ['bizepscurl', 2], ['trizepsdruecken', 2], ['plank', 2]] },
+  { id: 'ganzkoerper', name: 'Ganzkörper', beschreibung: 'Alle großen Muskelgruppen, 2–3× pro Woche', uebungen: [['kniebeuge', 3], ['bankdruecken', 3], ['rudern', 3], ['beinbeuger', 2], ['schulterdruecken', 2], ['wade_steh', 2], ['bizepscurl', 2], ['trizepsdruecken', 2], ['plank', 2]] },
   { id: 'push', name: 'Push', beschreibung: 'Brust, Schultern, Trizeps', uebungen: [['bankdruecken', 4], ['schraegbank', 3], ['schulterdruecken', 3], ['seitheben', 3], ['trizepsdruecken', 3]] },
   { id: 'pull', name: 'Pull', beschreibung: 'Rücken, hintere Schulter, Bizeps', uebungen: [['klimmzug', 4], ['rudern', 3], ['facepull', 3], ['bizepscurl', 3], ['hammercurl', 2]] },
   { id: 'beine', name: 'Legs', beschreibung: 'Oberschenkel, Gesäß, Waden', uebungen: [['kniebeuge', 4], ['kreuzheben', 3], ['beinpresse', 3], ['beinbeuger', 3], ['wade_steh', 4]] },

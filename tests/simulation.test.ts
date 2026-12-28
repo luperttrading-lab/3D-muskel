@@ -12,7 +12,7 @@ describe('Körper-Vorschau', () => {
   test('Sätze liegen nach »jetzt«, Anzahl passt zu Plan und Häufigkeit', () => {
     const s = simSaetze({ programm: 'ganzkoerper', tageProWoche: 3, wochen: 4 }, T0);
     expect(s.every(x => x.completedAt > T0)).toBe(true);
-    expect(s.length).toBe(4 * 3 * 17);   // Ganzkörper: 3+3+3+2+2+2+2 Sätze
+    expect(s.length).toBe(4 * 3 * 21);   // Ganzkörper: 3+3+3+2+2+2+2+2+2 Sätze
     expect(new Set(s.map(x => x.id)).size).toBe(s.length);
   });
 
@@ -24,6 +24,12 @@ describe('Körper-Vorschau', () => {
     const frueh = w[4].mittel - w[0].mittel, spaet = w[52].mittel - w[48].mittel;
     expect(frueh).toBeGreaterThan(spaet);                 // abnehmender Zuwachs
     expect(w[52].zuwachsKg).toBeGreaterThan(w[12].zuwachsKg);
+  });
+
+  test('Ganzkörper lässt keine große Muskelgruppe aus, Beine hinten halten mit den Beinen vorn mit', () => {
+    const e = simuliere([], opt(), T0, { programm: 'ganzkoerper', tageProWoche: 3, wochen: 26 }, 'm')[26].ansicht.entwicklung, wert = (id: string) => e[einheitIndex(id, 'L')];
+    for (const id of ['brust_u', 'lat', 'trapez_m', 'delt_v', 'bizeps', 'trizeps', 'bauch_g', 'glut_max', 'vast_lat', 'hamstrings', 'gastro', 'soleus']) expect(wert(id), id).toBeGreaterThan(0.25);
+    expect(wert('hamstrings')).toBeGreaterThan(0.85 * wert('vast_lat'));
   });
 
   test('Realismus wächst langsamer als Arcade', () => {

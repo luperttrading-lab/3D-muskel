@@ -167,6 +167,9 @@ export function backeHaut(g: 'm' | 'w', muskelBin: ArrayBuffer, GR = 1024): { fo
   // Ellenbeuge: Der Bizeps läuft flach in den Unterarm aus; ohne Glättung entsteht dort ein scharfes V
   const beuge = (i: number) => (arm[i] > 0.5 ? glatt(0.72, 0.9, armT(i)) * (1 - glatt(1.08, 1.3, armT(i))) : 0), beugeP = frei.filter(i => beuge(i) > 0.01);
   glaetteFlaeche(beugeP, i => 0.85 * beuge(i), 0.019);
+  // Wade: läuft weich in die Achillessehne aus; Körperform und Muskelende gäben dort eine Kante wie einen Sockenbund
+  const wade = (i: number) => { const t = (G['l-knee'][1] - Y[i]) / (G['l-knee'][1] - G['l-ankle'][1]); return arm[i] < 0.1 ? glatt(0.3, 0.46, t) * (1 - glatt(0.86, 0.98, t)) * (1 - zone[i]) : 0; };
+  glaetteFlaeche(frei.filter(i => wade(i) > 0.02), i => 0.9 * wade(i), 0.024);
   console.log(g, 'Arm:', armP.length, 'Punkte, Einschnürung bis', (1000 * fm).toFixed(1), 'mm gefüllt,', beugeP.length, 'Punkte in der Ellenbeuge geglättet');
   const formG = gauss(form, 0.006);
   // Stoff überspannt auch größere Mulden (Leiste, zwischen den Gesäßhälften)
@@ -187,7 +190,7 @@ export function backeHaut(g: 'm' | 'w', muskelBin: ArrayBuffer, GR = 1024): { fo
 
   // ---- Feinrelief als Textur ----
   const A = new Float32Array(GR * GR), W = new Float32Array(GR * GR), F = new Float32Array(GR * GR), T = h.dreiecke; let mm = 0, zahl = 0;
-  const fo = Float32Array.from({ length: n }, (_, i) => folgt(i) * (1 - achsel(i)) * (1 - 0.75 * brustkorb(i)) * (1 - 0.8 * stoff(i)) * (1 + 0.9 * glied(i) * (1 - glatt(0.8, 1.05, arm[i] > 0.5 ? armT(i) : 0))) * (1 - 0.85 * platte[i]) * (1 - 0.8 * beuge(i)) * (1 - 0.6 * ansatz(i)) * (1 + 0.9 * bauchM[i]) * (1 - 0.85 * mitte(i)));
+  const fo = Float32Array.from({ length: n }, (_, i) => folgt(i) * (1 - achsel(i)) * (1 - 0.75 * brustkorb(i)) * (1 - 0.8 * stoff(i)) * (1 + 0.9 * glied(i) * (1 - glatt(0.8, 1.05, arm[i] > 0.5 ? armT(i) : 0))) * (1 - 0.85 * platte[i]) * (1 - 0.8 * beuge(i)) * (1 - 0.6 * ansatz(i)) * (1 + 0.9 * bauchM[i]) * (1 - 0.85 * mitte(i)) * (1 - 0.7 * wade(i)));
   for (let t = 0; t < T.length; t += 3) {
     const e = [T[t], T[t + 1], T[t + 2]], c = e.map(j => h.quelle[j]); if (c.every(i => zone[i] >= 0.98)) continue;
     const U = e.map(j => h.uv[2 * j] * GR - 0.5), V = e.map(j => (1 - h.uv[2 * j + 1]) * GR - 0.5), det = (V[1] - V[2]) * (U[0] - U[2]) + (U[2] - U[1]) * (V[0] - V[2]); if (Math.abs(det) < 1e-9) continue;
