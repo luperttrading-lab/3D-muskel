@@ -26,6 +26,14 @@ function Umgebung() {
   return null;
 }
 
+// Das Studiolicht dreht sich mit der Kamera, als stünde die Figur auf einer Drehscheibe: So zeichnen sich die Muskeln von hinten
+// und von der Seite genauso ab wie von vorn. Bezug ist die Startansicht (Azimut 0,35).
+function Licht({ children }: { children: ReactNode }) {
+  const gruppe = useRef<THREE.Group>(null), { camera } = useThree();
+  useFrame(() => { if (gruppe.current) gruppe.current.rotation.y = Math.atan2(camera.position.x, camera.position.z + 0.11) - 0.35; });
+  return <group ref={gruppe}>{children}</group>;
+}
+
 function Boden({ akzent }: { akzent: string }) {
   const tex = useMemo(() => {
     const c = document.createElement('canvas');
@@ -128,6 +136,7 @@ export function Buehne({ children, groesse, akzent, ziel, startAzimut = 0.35, ab
       }}
     >
       <Umgebung />
+      <Licht>
       <hemisphereLight args={['#d5e0ff', '#3a281f', 0.8]} />
       {/* Hauptlicht steil von oben vorn, wie im Studio: Brust, Bauch und Schultern werfen Schatten nach unten, das zeigt die Muskelform */}
       <directionalLight position={[1.7, 3.7, 2.0]} intensity={2.5} color="#fff1e4" castShadow
@@ -135,6 +144,7 @@ export function Buehne({ children, groesse, akzent, ziel, startAzimut = 0.35, ab
         shadow-camera-left={-1.3} shadow-camera-right={1.3} shadow-camera-top={1.3} shadow-camera-bottom={-1.3} shadow-camera-near={0.5} shadow-camera-far={9} />
       <directionalLight position={[-2.6, 1.2, 1.4]} intensity={0.36} color="#c2d0ff" />
       <directionalLight position={[-1.5, 2.4, -2.6]} intensity={1.15} color="#e3e9ff" />
+      </Licht>
       <Suspense fallback={ladeAnzeige ?? null}>
         {children}
       </Suspense>

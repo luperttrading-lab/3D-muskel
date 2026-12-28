@@ -212,6 +212,35 @@ export function muskelProPunkt(masken: Masken, muEinheit: Float32Array, muRest: 
   };
 }
 
+// μ je Punkt ohne Lücken: Zwischen den Muskelmasken bleiben Streifen, die kein Muskel abdeckt (Schulter/Trizeps, Wirbelsäule, Knie).
+// Mit dem Grundwert μ_rest schnürt sich der trainierte Körper dort ein – am Oberarm als Ringfalte. Hier übernehmen diese Punkte den
+// Wert ihrer Nachbarn (gedämpfte Laplace-Glättung: wo die Maske voll deckt, hält sie ihren Wert, in Lücken zählt die Umgebung).
+// zone: 1 = Kopf, Hände, Füße, dort gilt weiter μ_rest.
+export function muskelFeld(masken: Masken, netz: FormNetz, zone: ArrayLike<number>, runden = 24) {
+  const n = netz.punkte, T = gemeinsameDreiecke(netz), frei: number[] = [], nb: number[][] = [], halt: number[] = [];
+  const menge: Set<number>[] = Array.from({ length: n }, () => new Set());
+  for (let t = 0; t < T.length; t += 3) for (let k = 0; k < 3; k++) { const a = T[t + k], b = T[t + (k + 1) % 3]; menge[a].add(b); menge[b].add(a); }
+  for (let i = 0; i < n; i++) {
+    if (zone[i] >= 1) continue;
+    let s = 0; for (let k = 0; k < MAX_JE_PUNKT; k++) s += masken.gewicht[i * MAX_JE_PUNKT + k];
+    frei.push(i); nb.push([...menge[i]]); halt.push(1.5 * Math.min(1, s) ** 3);
+  }
+  const feld = new Float32Array(n), eigen = new Float32Array(frei.length);
+  return (muEinheit: Float32Array, muRest: number): Float32Array => {
+    feld.fill(muRest);
+    for (let q = 0; q < frei.length; q++) {
+      const o = frei[q] * MAX_JE_PUNKT; let s = 0, m = 0;
+      for (let k = 0; k < MAX_JE_PUNKT; k++) { const w = masken.gewicht[o + k]; if (w === 0) break; s += w; m += w * muEinheit[masken.einheit[o + k]]; }
+      feld[frei[q]] = eigen[q] = s > 1e-3 ? m / s : muRest;
+    }
+    for (let r = 0; r < runden; r++) for (let q0 = 0; q0 < frei.length; q0++) {
+      const q = r % 2 ? frei.length - 1 - q0 : q0, i = frei[q], l = nb[q]; let m = 0; for (let k = 0; k < l.length; k++) m += feld[l[k]];
+      const z = zone[i]; feld[i] = (1 - z) * (halt[q] * eigen[q] + m / l.length) / (halt[q] + 1) + z * muRest;
+    }
+    return feld;
+  };
+}
+
 // Wert je Punkt aus einem Wert je Einheit (z. B. Glühen nach einem Satz, Entwicklung für die Farbskala)
 export function wertProPunkt(masken: Masken, wertEinheit: Float32Array, i: number) {
   let s = 0;

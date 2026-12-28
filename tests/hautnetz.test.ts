@@ -7,9 +7,12 @@ import { entpacke } from '../src/avatar/daten';
 import { entpackeHautform, FORM_MU, HautVerformer, KANTE_MAX, setzeFort, stammUV, verfeinere } from '../src/avatar/hautnetz';
 import { hautZone } from '../src/avatar/hautzone';
 import { gemeinsameDreiecke, normalen } from '../src/avatar/masken';
-import { Verformer } from '../src/avatar/morph';
+import { berechneMasken } from '../src/avatar/masken';
+import { muskelFeld, Verformer } from '../src/avatar/morph';
 import { feldStaerken, wachstumsFelder } from '../src/avatar/wachstum';
-import { ANZAHL_EINHEITEN } from '../src/engine/muskeln';
+import { ANZAHL_EINHEITEN, EINHEITEN } from '../src/engine/muskeln';
+import { OMEGA_ATHLETISCH } from '../src/engine/simulation';
+import { KOERPERFORMEN, MU_START } from '../src/store/profil';
 
 const puffer = (url: string) => { const s = atob(url.slice(url.indexOf(',') + 1)), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b.buffer; };
 
@@ -98,5 +101,44 @@ describe.each([['m', rohM, formM], ['w', rohW, formW]])('Oberarm %s', (_, roh, b
     const R = Array.from({ length: 9 }, (_, i) => radius(0.3 + 0.05 * i)), text = R.map(x => x.toFixed(1)).join(' ');
     // jeder Wert erreicht mindestens 97 % des kleineren der beiden Höchstwerte links und rechts davon
     for (let i = 1; i < R.length - 1; i++) expect(R[i], text).toBeGreaterThan(0.97 * Math.min(Math.max(...R.slice(0, i)), Math.max(...R.slice(i + 1))));
+  });
+});
+
+// Rücken im App-Zustand (mittlere Körperform, bis »definiert« abgenommen). Fotos trainierter Männer zeigen zwei Säulen neben der
+// Wirbelsäule mit einer schmalen Furche dazwischen.
+describe('Rücken Mann', () => {
+  const daten = entpacke(JSON.parse(rohM)), k = daten.koerper, h = verfeinere(k, hautZone(daten)), f = entpackeHautform(puffer(formM), h), hv = new HautVerformer(h), v = new Verformer(k), G = daten.gelenke;
+  const mu = new Float32Array(ANZAHL_EINHEITEN).fill(FORM_MU);
+  v.setzeFelder(feldStaerken(wachstumsFelder(daten), mu, MU_START)); v.verforme(() => FORM_MU, OMEGA_ATHLETISCH, { mu: MU_START, omega: KOERPERFORMEN.mittel.omega.m });
+  hv.verforme(v.ruhe, normalen(v.ruhe, gemeinsameDreiecke(k)), f.versatz);
+  const y0 = G['pelvis'][1], H = G['neck'][1] - y0;
+  // Lage der Rückenfläche (mm nach hinten) bei x auf Rumpfhöhe t (0 = Becken, 1 = Hals)
+  const tiefe = (t: number, x: number) => { let a = 0, w = 0; for (let i = 0; i < h.punkte; i++) { if (hv.nor[3 * i + 2] > -0.2 || hv.pos[3 * i + 2] > G['pelvis'][2] + 0.02) continue; const e = Math.exp(-((Math.abs(hv.pos[3 * i]) - x) ** 2 + (hv.pos[3 * i + 1] - y0 - t * H) ** 2) / (2 * 0.0045 ** 2)); a -= e * hv.pos[3 * i + 2]; w += e; } return 1000 * a / w; };
+  test('Rinne über der Wirbelsäule: überall ähnlich tief und schmal', () => {
+    for (const t of [0.24, 0.28, 0.36, 0.45, 0.6, 0.75]) {
+      const rinne = Math.max(tiefe(t, 0.015), tiefe(t, 0.03)) - tiefe(t, 0);
+      expect(rinne, `Höhe ${t}`).toBeGreaterThan(5); expect(rinne, `Höhe ${t}`).toBeLessThan(15);
+      expect(tiefe(t, 0.045) - tiefe(t, 0.02), `breite Mulde auf Höhe ${t}`).toBeLessThan(5);
+    }
+  });
+});
+
+describe('Muskelwerte ohne Lücken', () => {
+  const daten = entpacke(JSON.parse(rohM)), k = daten.koerper, zone = hautZone(daten), masken = berechneMasken(k, daten.gelenke), feld = muskelFeld(masken, k, zone), G = daten.gelenke;
+  const S = G['l-shoulder'], E = G['l-elbow'], u = [E[0] - S[0], E[1] - S[1], E[2] - S[2]], L2 = u[0] ** 2 + u[1] ** 2 + u[2] ** 2;
+  test('trainierter Oberarm: kein Streifen zwischen Schulter und Trizeps bleibt untrainiert', () => {
+    const m = feld(new Float32Array(ANZAHL_EINHEITEN).fill(1.08), 0.74); let min = 9, zahl = 0;
+    for (let i = 0; i < k.punkte; i++) {
+      const p = [Math.abs(k.grund[3 * i]) - S[0], k.grund[3 * i + 1] - S[1], k.grund[3 * i + 2] - S[2]], t = (p[0] * u[0] + p[1] * u[1] + p[2] * u[2]) / L2;
+      if (t < 0.15 || t > 0.85 || Math.hypot(p[0] - t * u[0], p[1] - t * u[1], p[2] - t * u[2]) > 0.085) continue;
+      zahl++; min = Math.min(min, m[i]);
+    }
+    expect(zahl).toBeGreaterThan(100); expect(min).toBeGreaterThan(1.0);
+  });
+  test('ein einzelner trainierter Muskel bleibt auf seine Umgebung begrenzt, Kopf und Hände behalten den Grundwert', () => {
+    const e = EINHEITEN.find(x => x.id === 'bizeps' && x.seite === 'L')!, werte = new Float32Array(ANZAHL_EINHEITEN).fill(0.42); werte[e.index] = 1.2;
+    const m = feld(werte, 0.42); let max = 0;
+    for (let i = 0; i < k.punkte; i++) { max = Math.max(max, m[i]); if (zone[i] >= 1 || k.grund[3 * i] < 0 || k.grund[3 * i + 1] < G['pelvis'][1]) expect(m[i]).toBeCloseTo(0.42, 2); }
+    expect(max).toBeGreaterThan(1.0);
   });
 });

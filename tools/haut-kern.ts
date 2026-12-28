@@ -5,8 +5,9 @@
 //   4. Brust: Der Muskel der Vorlage trägt außen-unten am meisten auf – unter der Haut sähe das hängend aus. Die Brust wird
 //      deshalb als gewölbte Platte geformt: Umriss vom Muskel, Höhe und Ränder nach Maß, Rinne am Brustbein bleibt.
 //   5. Arm: Schulter als runde Kappe, keine Einschnürung zwischen Schulter und Bizeps/Trizeps, weiche Ellenbeuge.
-//   6. Verschattung der so geformten Haut (Furchen zwischen den Muskeln).
-//   7. Was feiner ist als das Netz (Sehnenzüge am Bauch, Muskelränder), kommt als Relief in eine Textur.
+//   6. Rücken: Rinne über der Wirbelsäule zwischen den Säulen der Rückenstrecker, gewölbte Schulterblattmuskeln und Latissimus.
+//   7. Verschattung der so geformten Haut (Furchen zwischen den Muskeln).
+//   8. Was feiner ist als das Netz (Sehnenzüge am Bauch, Muskelränder), kommt als Relief in eine Textur.
 import fs from 'node:fs';
 import { entpacke } from '../src/avatar/daten';
 import { FORM_MU, FORM_STUFE, HautVerformer, verfeinere } from '../src/avatar/hautnetz';
@@ -16,13 +17,16 @@ import { entpackeMuskeln, MuskelVerformer } from '../src/avatar/muskelnetz';
 import { poseMatrizen } from '../src/avatar/pose';
 import { feldStaerken, stoffFeld, wachstumsFelder } from '../src/avatar/wachstum';
 import { ANZAHL_EINHEITEN, einheitIndex, SEITEN } from '../src/engine/muskeln';
+import { OMEGA_ATHLETISCH } from '../src/engine/simulation';
+import { KOERPERFORMEN, MU_START } from '../src/store/profil';
 import { basis, glatt, halbkugel, klemme, nachbarn, punkt, Strahlbaum, type V3 } from './muskel-geometrie';
 
-const MU0 = 0.42;                 // Startmuskel der App
 const HAUTDICKE = 0.0025;         // Haut mit wenig Fett über dem Muskel
 const VOR = 0.045, TIEFE = 0.095; // Strahl: Start vor der Haut, Länge
 const BRUST_HOEHE = { m: 0.014, w: 0.008 };   // Wölbung der Brustplatte über dem Brustbein beim Muskelstand FORM_MU
 const SCHULTER_HOEHE = { m: 0.007, w: 0.004 };   // zusätzliche Wölbung der Schulterkappe
+// Rücken in Metern: Tiefe der Rinne, Höhe der Rückenstrecker, Wölbung von Schulterblattmuskeln und Latissimus
+const RUECKEN = { m: { rinne: 0.013, strecker: 0.004, blatt: 0.007, lat: 0.005 }, w: { rinne: 0.009, strecker: 0.002, blatt: 0.004, lat: 0.003 } };
 const ARM_ABZUG = { m: 0.0045, w: 0.003 };
 // Brustwarze in der Ruhehaltung (x, y in Metern), gemessen in den Hauttexturen haut-<m|w>-hell.jpg über die UV-Karte
 const BRUSTWARZE = { m: [0.103, 1.305], w: [0.108, 1.213] };
@@ -31,8 +35,8 @@ export const RELIEF_STUFE = 7e-5;
 export function backeHaut(g: 'm' | 'w', muskelBin: ArrayBuffer, GR = 1024): { form: Buffer; relief: Uint8Array } {
   const daten = entpacke(JSON.parse(fs.readFileSync(`public/modelle/koerper-${g}.json`, 'utf8'))), k = daten.koerper, G = daten.gelenke, sk = daten.skelett!;
   const M = poseMatrizen(sk), v = new Verformer(k), netz = entpackeMuskeln(muskelBin), mv = new MuskelVerformer(netz, daten, M);
-  const mu = new Float32Array(ANZAHL_EINHEITEN).fill(FORM_MU), om = netz.bindung.omega;
-  v.setzePose(daten.haut, M); v.setzeFelder([...feldStaerken(wachstumsFelder(daten), mu, MU0), { feld: stoffFeld(daten), L: 1, R: 1 }]); v.verforme(() => FORM_MU, om, { mu: MU0, omega: om });
+  const mu = new Float32Array(ANZAHL_EINHEITEN).fill(FORM_MU), MU0 = MU_START, om = OMEGA_ATHLETISCH, om0 = KOERPERFORMEN.mittel.omega[g];   // Körper wie in der App: mittlere Form, bis »definiert« abgenommen
+  v.setzePose(daten.haut, M); v.setzeFelder([...feldStaerken(wachstumsFelder(daten), mu, MU0), { feld: stoffFeld(daten), L: 1, R: 1 }]); v.verforme(() => FORM_MU, om, { mu: MU0, omega: om0 });
   // Brustmuskel hier ohne eigenes Wachstum: seine Wölbung kommt unten als geformte Platte dazu
   const deltaE = new Set(['delt_v', 'delt_s', 'delt_h'].flatMap(id => SEITEN.map(s => einheitIndex(id, s)))), brustE = new Set(['brust_u', 'brust_o'].flatMap(id => SEITEN.map(s => einheitIndex(id, s)))), muM = mu.slice(); for (const e of brustE) muM[e] = netz.bindung.mu;
   mv.verforme(v.pos, muM);
@@ -54,8 +58,8 @@ export function backeHaut(g: 'm' | 'w', muskelBin: ArrayBuffer, GR = 1024): { fo
   // ---- Hautform je Netzpunkt ----
   const nb = nachbarn({ P: Float64Array.from(hv.pos), T: h.dreieckeG }), H = new Float32Array(n).fill(NaN);
   // brustRoh: 1, wo unter der Haut zuerst der Brustmuskel liegt; zum Ansatz am Oberarm hin auslaufend
-  const brustRoh = new Float32Array(n), deltaRoh = new Float32Array(n), bauchRoh = new Float32Array(n), bauchE = new Set(SEITEN.map(s => einheitIndex('bauch_g', s)));
-  for (let i = 0; i < n; i++) if (zone[i] < 0.98) { H[i] = hoehe(punkt(hv.pos, i), punkt(hv.nor, i), arm[i]); if (treffer >= 0 && deltaE.has(netz.einheit[treffer])) deltaRoh[i] = 1; if (treffer >= 0 && bauchE.has(netz.einheit[treffer])) bauchRoh[i] = 1; if (treffer >= 0 && brustE.has(netz.einheit[treffer])) brustRoh[i] = 1 - glatt(0.5, 0.95, netz.art[4 * treffer + 3] / 255); }
+  const brustRoh = new Float32Array(n), deltaRoh = new Float32Array(n), bauchRoh = new Float32Array(n), bauchE = new Set(SEITEN.map(s => einheitIndex('bauch_g', s))), blattRoh = new Float32Array(n), blattE = new Set(SEITEN.map(s => einheitIndex('rotatoren', s))), latRoh = new Float32Array(n), latE = new Set(SEITEN.map(s => einheitIndex('lat', s)));
+  for (let i = 0; i < n; i++) if (zone[i] < 0.98) { H[i] = hoehe(punkt(hv.pos, i), punkt(hv.nor, i), arm[i]); if (treffer >= 0 && deltaE.has(netz.einheit[treffer])) deltaRoh[i] = 1; if (treffer >= 0 && bauchE.has(netz.einheit[treffer])) bauchRoh[i] = 1; if (treffer >= 0 && blattE.has(netz.einheit[treffer])) blattRoh[i] = 1; if (treffer >= 0 && latE.has(netz.einheit[treffer]) && netz.art[4 * treffer] > 200) latRoh[i] = 1; if (treffer >= 0 && brustE.has(netz.einheit[treffer])) brustRoh[i] = 1 - glatt(0.5, 0.95, netz.art[4 * treffer + 3] / 255); }
   const abst = (a: number, b: number) => Math.hypot(hv.pos[3 * a] - hv.pos[3 * b], hv.pos[3 * a + 1] - hv.pos[3 * b + 1], hv.pos[3 * a + 2] - hv.pos[3 * b + 2]);
   const umfeld = (i: number, r: number) => { const s = new Set([i]), l = [i]; for (let q = 0; q < l.length; q++) for (const j of nb[l[q]]) if (!s.has(j) && abst(i, j) <= r) { s.add(j); l.push(j); } return l; };
   const frei = Array.from({ length: n }, (_, i) => i).filter(i => zone[i] < 0.98);
@@ -101,6 +105,35 @@ export function backeHaut(g: 'm' | 'w', muskelBin: ArrayBuffer, GR = 1024): { fo
   const eben = gauss(glattH, 0.022, inPlatte);
   console.log(g, 'Brustplatte:', inPlatte.length, 'Punkte, Höhe', (100 * yU).toFixed(1), 'bis', (100 * yO).toFixed(1), 'cm');
   const form = new Float32Array(n); for (const i of frei) if (!Number.isNaN(glattH[i])) { const f = klemme((glattH[i] + Math.max(platte[i], brustbein(i)) * (eben[i] - glattH[i]) + HAUTDICKE) * folgt(i), -0.02, 0.03); form[i] = f + stoff(i) * (Math.max(f, 0) - f) + kuppel(i); }   // Stoff sinkt nicht in die Leiste ein
+  // Glättet die fertige Oberfläche (Körperform + Aufschlag), nicht nur den Aufschlag: entfernt Falten, die schon die Körperform mitbringt.
+  // 2·G − G·G statt G hält Rundungen in ihrer Größe, sonst würde der Arm beim Glätten dünner.
+  const glaetteFlaeche = (liste: number[], stark: (i: number) => number, s: number) => {
+    const S = new Float32Array(3 * n); for (let i = 0; i < n; i++) for (let d = 0; d < 3; d++) S[3 * i + d] = hv.pos[3 * i + d] + form[i] * hv.nor[3 * i + d];
+    const nah = new Set(liste), weit = new Set<number>(liste); const U = new Map<number, [number[], number[]]>();
+    for (const i of liste) { const l = umfeld(i, 2.2 * s); U.set(i, [l, l.map(j => Math.exp(-((abst(i, j) / s) ** 2) / 2))]); for (const j of l) weit.add(j); }
+    const G1 = (A: Float32Array) => { const B = A.slice(); for (const i of nah) { const [l, g] = U.get(i)!; let w = 0, x = 0, y = 0, z = 0; l.forEach((j, q) => { const e = g[q]; w += e; x += e * A[3 * j]; y += e * A[3 * j + 1]; z += e * A[3 * j + 2]; }); B[3 * i] = x / w; B[3 * i + 1] = y / w; B[3 * i + 2] = z / w; } return B; };
+    const A = G1(S), B = G1(A);
+    for (const i of liste) { let d = 0; for (let k = 0; k < 3; k++) d += (2 * A[3 * i + k] - B[3 * i + k] - S[3 * i + k]) * hv.nor[3 * i + k]; form[i] = klemme(form[i] + stark(i) * d, -0.03, 0.03); }
+  };
+  // ---- Rücken ---- hr: Höhe am Rumpf, 0 = Becken, 1 = Halsansatz
+  const RM = RUECKEN[g], hr = (i: number) => (Y[i] - rumpf(0)) / (rumpf(1) - rumpf(0)), hinten = (i: number) => (Z[i] < G['pelvis'][2] + 0.01 ? (1 - glatt(0.2, 0.5, arm[i])) * glatt(0.15, 0.55, -hv.nor[3 * i + 2]) : 0);   // Z: sonst zählt die Innenseite des Bauchnabels mit
+  const mitte = (i: number) => hinten(i) * Math.exp(-((X[i] / 0.05) ** 4)) * glatt(0.0, 0.08, hr(i)) * (1 - glatt(0.95, 1.05, hr(i)));
+  const blattM = gauss(blattRoh, 0.009), latM = gauss(latRoh, 0.013);
+  for (const i of frei) { const h0 = hinten(i); if (h0 > 0) form[i] += RM.blatt * h0 * glatt(0.2, 0.85, blattM[i]) + RM.lat * h0 * glatt(0.2, 0.9, latM[i]); }
+  // Taille: Die Körperform lässt den Latissimus wie ein Regalbrett enden; in echt läuft er schräg zur Taille aus
+  const taille = (i: number) => (1 - glatt(0.2, 0.5, arm[i])) * (Z[i] < G['pelvis'][2] + 0.07 ? 1 - glatt(G['pelvis'][2] + 0.02, G['pelvis'][2] + 0.07, Z[i]) : 0) * glatt(0.04, 0.16, hr(i)) * (1 - glatt(0.5, 0.7, hr(i)));
+  const tailleP = frei.filter(i => taille(i) > 0.03); glaetteFlaeche(tailleP, i => 0.9 * taille(i), 0.034);
+  // Rinne: Die Körperform hat dort eine breite, ungleich tiefe Mulde (17 bis 27 mm). Echte Rücken haben zwei Säulen dicht neben der
+  // Wirbelsäule und dazwischen eine schmale Furche. Profil nach Maß: Höhe der Säule bei 3,5 bis 5,5 cm, längs geglättet, bis zur Mitte
+  // durchgezogen und darin die Furche.
+  const nachHinten = (i: number) => -hv.pos[3 * i + 2] - form[i] * hv.nor[3 * i + 2], NB = 90, stufe = (t: number) => klemme((t + 0.1) / 1.25) * (NB - 1);
+  const saeule = (() => { const a = new Float64Array(NB), w = new Float64Array(NB); for (const i of frei) { if (X[i] < 0.034 || X[i] > 0.056 || hinten(i) < 0.5) continue; const q = stufe(hr(i)), z = nachHinten(i); for (let b = 0; b < NB; b++) { const e = Math.exp(-(((b - q) / 3) ** 2) / 2); if (e > 1e-4) { a[b] += e * z; w[b] += e; } } } return Array.from(a, (x, b) => (w[b] > 0.05 ? x / w[b] : NaN)); })();
+  for (const i of frei) {
+    const t = hr(i), b = hinten(i) * (1 - glatt(0.036, 0.054, X[i])) * glatt(0.0, 0.1, t) * (1 - glatt(0.88, 1.02, t)); if (b <= 0) continue;
+    const q = stufe(t), q0 = Math.min(NB - 2, Math.floor(q)), sz = saeule[q0] + (q - q0) * (saeule[q0 + 1] - saeule[q0]); if (Number.isNaN(sz)) continue;
+    const unten = 1 - glatt(0.35, 0.65, t), ziel = sz + RM.strecker * unten * Math.exp(-(((X[i] - 0.033) / 0.014) ** 2)) - RM.rinne * (0.75 + 0.25 * unten) * Math.exp(-((X[i] / (0.011 + 0.003 * unten)) ** 2));
+    form[i] += b * (klemme((ziel + hv.pos[3 * i + 2]) / Math.max(0.5, -hv.nor[3 * i + 2]), -0.03, 0.03) - form[i]);
+  }
   // Achselfalte: weich, sonst schneidet sich die Haut dort selbst
   const achselP = frei.filter(i => achsel(i) > 0.05), weichF = gauss(form, 0.016, achselP); for (const i of achselP) form[i] += 0.8 * achsel(i) * (weichF[i] - form[i]);
   // ---- Arm ---- Lage je Punkt in der Ruhehaltung: t = Schulter (0) bis Ellbogen (1), Winkel um die Armachse
@@ -129,11 +162,11 @@ export function backeHaut(g: 'm' | 'w', muskelBin: ArrayBuffer, GR = 1024): { fo
   for (const i of frei) if (arm[i] > 0.5 && armT(i) >= T1 + 0.05) fuell[i] -= ARM_ABZUG[g] * (1 - glatt(0.75, 0.95, armT(i)));
   const fuellG = gauss(fuell, 0.01); let fm = 0; for (const i of frei) { form[i] += fuellG[i]; fm = Math.max(fm, fuellG[i]); }
   // Ansatz der Schulter am Oberarm: kein harter Rand, sonst wirkt die Schulter wie aufgesetzt
-  const ansatz = (i: number) => (arm[i] > 0.4 ? glatt(0.2, 0.34, armT(i)) * (1 - glatt(0.55, 0.7, armT(i))) : 0), ansatzP = frei.filter(i => ansatz(i) > 0.01), weichA = gauss(form, 0.015, ansatzP);
-  for (const i of ansatzP) form[i] += 0.7 * ansatz(i) * (weichA[i] - form[i]);
+  const ansatz = (i: number) => (arm[i] > 0.4 ? glatt(0.12, 0.28, armT(i)) * (1 - glatt(0.6, 0.78, armT(i))) : 0), ansatzP = frei.filter(i => ansatz(i) > 0.01);
+  glaetteFlaeche(ansatzP, i => 0.85 * ansatz(i), 0.02);
   // Ellenbeuge: Der Bizeps läuft flach in den Unterarm aus; ohne Glättung entsteht dort ein scharfes V
-  const beuge = (i: number) => (arm[i] > 0.5 ? glatt(0.72, 0.9, armT(i)) * (1 - glatt(1.08, 1.3, armT(i))) : 0), beugeP = frei.filter(i => beuge(i) > 0.01), weichB = gauss(form, 0.02, beugeP);
-  for (const i of beugeP) form[i] += 0.85 * beuge(i) * (weichB[i] - form[i]);
+  const beuge = (i: number) => (arm[i] > 0.5 ? glatt(0.72, 0.9, armT(i)) * (1 - glatt(1.08, 1.3, armT(i))) : 0), beugeP = frei.filter(i => beuge(i) > 0.01);
+  glaetteFlaeche(beugeP, i => 0.85 * beuge(i), 0.019);
   console.log(g, 'Arm:', armP.length, 'Punkte, Einschnürung bis', (1000 * fm).toFixed(1), 'mm gefüllt,', beugeP.length, 'Punkte in der Ellenbeuge geglättet');
   const formG = gauss(form, 0.006);
   // Stoff überspannt auch größere Mulden (Leiste, zwischen den Gesäßhälften)
@@ -154,7 +187,7 @@ export function backeHaut(g: 'm' | 'w', muskelBin: ArrayBuffer, GR = 1024): { fo
 
   // ---- Feinrelief als Textur ----
   const A = new Float32Array(GR * GR), W = new Float32Array(GR * GR), F = new Float32Array(GR * GR), T = h.dreiecke; let mm = 0, zahl = 0;
-  const fo = Float32Array.from({ length: n }, (_, i) => folgt(i) * (1 - achsel(i)) * (1 - 0.75 * brustkorb(i)) * (1 - 0.8 * stoff(i)) * (1 + 0.9 * glied(i)) * (1 - 0.85 * platte[i]) * (1 - 0.8 * beuge(i)) * (1 - 0.6 * ansatz(i)) * (1 + 0.9 * bauchM[i]));
+  const fo = Float32Array.from({ length: n }, (_, i) => folgt(i) * (1 - achsel(i)) * (1 - 0.75 * brustkorb(i)) * (1 - 0.8 * stoff(i)) * (1 + 0.9 * glied(i) * (1 - glatt(0.8, 1.05, arm[i] > 0.5 ? armT(i) : 0))) * (1 - 0.85 * platte[i]) * (1 - 0.8 * beuge(i)) * (1 - 0.6 * ansatz(i)) * (1 + 0.9 * bauchM[i]) * (1 - 0.85 * mitte(i)));
   for (let t = 0; t < T.length; t += 3) {
     const e = [T[t], T[t + 1], T[t + 2]], c = e.map(j => h.quelle[j]); if (c.every(i => zone[i] >= 0.98)) continue;
     const U = e.map(j => h.uv[2 * j] * GR - 0.5), V = e.map(j => (1 - h.uv[2 * j + 1]) * GR - 0.5), det = (V[1] - V[2]) * (U[0] - U[2]) + (U[2] - U[1]) * (V[0] - V[2]); if (Math.abs(det) < 1e-9) continue;

@@ -6,7 +6,7 @@ import { useFrame, useLoader, useThree, type ThreeEvent } from '@react-three/fib
 import * as THREE from 'three';
 import type { Begleiter, KoerperDaten } from './daten';
 import { berechneAnatomie, berechneMasken, hauptEinheit, MAX_JE_PUNKT, type Masken } from './masken';
-import { Verformer, muskelProPunkt } from './morph';
+import { Verformer, muskelFeld } from './morph';
 import { feldStaerken, stoffFeld, wachstumsFelder } from './wachstum';
 import { HautVerformer, ladeHautform, setzeFort, spannung, stammUV, verfeinere, type Hautform } from './hautnetz';
 import { poseMatrizen } from './pose';
@@ -293,6 +293,7 @@ export function AvatarModell({ daten, zustand, darstellung, auswahl, hautton, ak
   const hautform = useRef<Hautform | null>(null);
   const aoGrund = useMemo(() => { const a = new Float32Array(fein.netz.punkte).fill(1); if (daten.ao) for (let i = 0; i < daten.koerper.punkte; i++) a[i] = daten.ao[i] / 255; return setzeFort(a, fein.netz.kanten, daten.koerper.punkte); }, [fein, daten]);
   const masken = useMemo(() => berechneMasken(daten.koerper, daten.gelenke), [daten]);
+  const feldRechner = useMemo(() => muskelFeld(masken, daten.koerper, zone), [masken, daten, zone]);
   const haut = useLoader(THREE.TextureLoader, `${basis}modelle/haut-${daten.geschlecht}-${hautton}.jpg`);
   const akzentFarbe = useMemo(() => new THREE.Color(akzent), [akzent]);
   const { mat, uniforms } = useMemo(() => kleidMaterial(haut, akzentFarbe, daten.gelenke, daten.geschlecht === 'w'), [haut, akzentFarbe, daten]);
@@ -477,7 +478,7 @@ export function AvatarModell({ daten, zustand, darstellung, auswahl, hautton, ak
   const auswahlMenge = useMemo(() => new Set(typeof auswahl === 'number' ? (auswahl ? [auswahl] : []) : auswahl), [auswahl]);
   const aktualisiere = (mu: Float32Array, muRest: number, omega: number) => {
     const t0 = performance.now();
-    const muPunkt = muskelProPunkt(masken, mu, muRest);
+    const muFeld = feldRechner(mu, muRest), muPunkt = (i: number) => muFeld[i];
     // Muskelansicht: Das Körperfett spielt keine Rolle, gezeigt wird die Muskulatur selbst
     const frei = m2 ? freiAnteil.current : 0, fettFrei = m2 ? m2.v.netz.bindung.omega : 0, om = omega + (fettFrei - omega) * frei;
     const bz = zustand.bezug && { mu: zustand.bezug.mu, omega: zustand.bezug.omega + (fettFrei - zustand.bezug.omega) * frei };
