@@ -140,7 +140,8 @@ Die Brust wird dabei als gewölbte Platte geformt: Umriss vom Muskel, Unterkante
 Muskelvorlage endet 1 cm darüber), Rinne am Brustbein. Am Arm kommt eine runde Schulterkappe dazu, und die Einschnürung zwischen Schulter und Bizeps/Trizeps wird
 aufgefüllt (obere konvexe Hülle des Halbmessers je Winkelsektor). Maßstab sind gemeinfreie Fotos trainierter Männer (Wellcome
 Collection; Otto Arco, *How to Learn Muscle Control*, 1925) und die Körpermaße der Studie ANSUR II. Der Rücken bekommt eine schmale
-Rinne über der Wirbelsäule zwischen den Säulen der Rückenstrecker und eine Taille ohne Absatz. Gebacken wird für den Körper, den die
+Rinne über der Wirbelsäule zwischen den Säulen der Rückenstrecker und eine Taille ohne Absatz. Am Übergang vom
+Rücken in den Arm (hintere Achselfalte) rückt die Haut zusätzlich frei verschoben auf eine Schräge (`nr`/`weg` in `hautform-*.bin`). Gebacken wird für den Körper, den die
 App zeigt: mittlere Körperform, bis »definiert« abgenommen. Lücken zwischen den Muskelmasken übernehmen den Wert der Nachbarn
 (`muskelFeld` in `morph.ts`), sonst schnürt sich der Körper dort ein. Fehlen die Dateien, bleibt die einfache Körperform.
 

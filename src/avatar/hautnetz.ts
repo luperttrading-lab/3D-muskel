@@ -73,7 +73,8 @@ export class HautVerformer {
     this.posUV = new Float32Array(3 * netz.uvPunkte); this.norUV = new Float32Array(3 * netz.uvPunkte);
   }
   // P, N: Punkte und Normalen des groben Körpernetzes; versatz: Meter entlang der Normalen je feinem Punkt
-  verforme(P: Float32Array, N: Float32Array, versatz?: Float32Array | null) {
+  // frei: zusätzliche Verschiebung einzelner Punkte in beliebiger Richtung (Achselfalten), staerke je Punkt
+  verforme(P: Float32Array, N: Float32Array, versatz?: Float32Array | null, falten?: { nr: Uint32Array; weg: Float32Array; staerke: ArrayLike<number> } | null) {
     const { netz: h, pos: X, nor: M } = this, K = h.kanten;
     X.set(P); M.set(N);
     // Kantenmitten auf der gekrümmten Fläche statt auf der geraden Kante (PN-Dreiecke, Vlachos 2001)
@@ -86,6 +87,7 @@ export class HautVerformer {
       l = 1 / (Math.sqrt(l) || 1); M[z] *= l; M[z + 1] *= l; M[z + 2] *= l;
     }
     if (versatz) for (let i = 0; i < h.punkte; i++) { const d = versatz[i]; if (d) { X[3 * i] += d * M[3 * i]; X[3 * i + 1] += d * M[3 * i + 1]; X[3 * i + 2] += d * M[3 * i + 2]; } }
+    if (falten) for (let q = 0; q < falten.nr.length; q++) { const i = falten.nr[q], w = falten.staerke[i]; X[3 * i] += w * falten.weg[3 * q]; X[3 * i + 1] += w * falten.weg[3 * q + 1]; X[3 * i + 2] += w * falten.weg[3 * q + 2]; }
     normalen(X, h.dreieckeG, M);
     const q = h.quelle, A = this.posUV, B = this.norUV;
     for (let j = 0; j < q.length; j++) { const s = 3 * q[j], z = 3 * j; A[z] = X[s]; A[z + 1] = X[s + 1]; A[z + 2] = X[s + 2]; B[z] = M[s]; B[z + 1] = M[s + 1]; B[z + 2] = M[s + 2]; }
@@ -97,11 +99,14 @@ export const FORM_MU = 1.25;               // Muskelstand, für den die Hautform
 // Wie weit sich die Haut über die Muskelform spannt: 0 beim Startmuskel, 1 beim Muskelstand der Hautform; Fett dämpft (fett: 1 = wenig, 0 = viel)
 export const spannung = (mu: number, muStart: number, fett: number) => Math.min(1.25, Math.max(0, (mu - muStart) / (FORM_MU - muStart))) * (0.35 + 0.65 * fett);
 export const FORM_STUFE = 0.00025;         // Meter je Zählschritt (Int8)
-export interface Hautform { versatz: Float32Array; frei: Float32Array }   // Meter entlang der Normalen; Umgebungslicht 0..1
+// versatz: Meter entlang der Normalen; frei: Umgebungslicht 0..1; nr/weg: freie Verschiebung einzelner Punkte in der lockeren Haltung
+export interface Hautform { versatz: Float32Array; frei: Float32Array; nr: Uint32Array; weg: Float32Array }
 export function entpackeHautform(puffer: ArrayBuffer, h: HautNetz): Hautform {
   const n = new DataView(puffer).getUint32(0, true);
-  if (n !== h.punkte || puffer.byteLength !== 4 + 2 * n) throw new Error(`Hautform passt nicht zum Netz (${n} statt ${h.punkte} Punkte)`);
-  return { versatz: Float32Array.from(new Int8Array(puffer, 4, n), x => x * FORM_STUFE), frei: Float32Array.from(new Uint8Array(puffer, 4 + n, n), x => x / 255) };
+  const m = puffer.byteLength >= 8 + 2 * n ? new DataView(puffer).getUint32(4 + 2 * n, true) : -1;
+  if (n !== h.punkte || puffer.byteLength !== 8 + 2 * n + 7 * m) throw new Error(`Hautform passt nicht zum Netz (${n} statt ${h.punkte} Punkte)`);
+  return { versatz: Float32Array.from(new Int8Array(puffer, 4, n), x => x * FORM_STUFE), frei: Float32Array.from(new Uint8Array(puffer, 4 + n, n), x => x / 255),
+    nr: Uint32Array.from({ length: m }, (_, q) => new DataView(puffer).getUint32(8 + 2 * n + 4 * q, true)), weg: Float32Array.from(new Int8Array(puffer, 8 + 2 * n + 4 * m, 3 * m), x => x * FORM_STUFE) };
 }
 export async function ladeHautform(g: Geschlecht, h: HautNetz, basis: string): Promise<Hautform> {
   const r = await fetch(`${basis}modelle/hautform-${g}.bin`);

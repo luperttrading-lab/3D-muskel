@@ -235,7 +235,7 @@ function kleidMaterial(map: THREE.Texture, akzent: THREE.Color, gelenke: Koerper
         clearcoatSpecularDirect *= 1.0 - hoehle;
         clearcoatSpecularIndirect *= 1.0 - hoehle;
         #ifdef USE_SHEEN
-          sheenSpecularDirect *= 1.0 - unterlage; sheenSpecularIndirect *= 1.0 - unterlage;
+          sheenSpecularDirect *= (1.0 - unterlage) * ao * ao; sheenSpecularIndirect *= (1.0 - unterlage) * ao * ao;   // kein Schimmer in Hautfalten
         #endif
         #endif`)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
@@ -244,7 +244,7 @@ function kleidMaterial(map: THREE.Texture, akzent: THREE.Color, gelenke: Koerper
         #endif`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         float randLicht = pow(1.0 - clamp(dot(nonPerturbedNormal, normalize(vViewPosition)), 0.0, 1.0), 3.0);   // Silhouette, nicht Relief
-        totalEmissiveRadiance += uAkzent * (vGluehen * 0.9 + vAuswahl * 0.4 + randLicht * 0.22 * (1.0 - uUnterlage * 0.7) * (1.0 - 0.7 * kleid));`);
+        totalEmissiveRadiance += uAkzent * (vGluehen * 0.9 + vAuswahl * 0.4 + randLicht * 0.22 * smoothstep(0.55, 0.85, vAO) * (1.0 - uUnterlage * 0.7) * (1.0 - 0.7 * kleid));`);
   };
   return { mat, uniforms };
 }
@@ -501,6 +501,7 @@ export function AvatarModell({ daten, zustand, darstellung, auswahl, hautton, ak
     const ao = attr.ao.array as Float32Array, qf = fein.netz.quelle;
     for (let j = 0; j < qf.length; j++) { const i = qf[j]; ao[j] = aoGrund[i] * (form ? 1 - Math.min(1, versatz[i]) * (1 - form.frei[i]) : 1); }
     attr.ao.needsUpdate = true;
+    const falten = form && pose && poseM && frei < 1 ? { nr: form.nr, weg: form.weg, staerke: versatz.slice() } : null;
     if (form) for (let i = 0; i < versatz.length; i++) versatz[i] *= form.versatz[i];
     if (m2 && tief && frei > 0) {
       const t = rueckzug.current ??= new Float32Array(versatz.length);
@@ -508,7 +509,7 @@ export function AvatarModell({ daten, zustand, darstellung, auswahl, hautton, ak
       setzeFort(t, fein.netz.kanten, nk);
       for (let i = 0; i < versatz.length; i++) versatz[i] -= t[i];
     }
-    fein.verforme(verformer.pos, verformer.nor, versatz);
+    fein.verforme(verformer.pos, verformer.nor, versatz, falten);
     const q = daten.koerper.quelle, F = attr.farbe.array as Float32Array, Dy = attr.dyn.array as Float32Array;
     const mg = masken.gewicht, me = masken.einheit, farbe = zustand.farbe, gl = glow.current;
     for (let j = 0; j < q.length; j++) {

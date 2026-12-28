@@ -9,6 +9,7 @@ import { hautZone } from '../src/avatar/hautzone';
 import { gemeinsameDreiecke, normalen } from '../src/avatar/masken';
 import { berechneMasken } from '../src/avatar/masken';
 import { muskelFeld, Verformer } from '../src/avatar/morph';
+import { poseMatrizen } from '../src/avatar/pose';
 import { feldStaerken, wachstumsFelder } from '../src/avatar/wachstum';
 import { ANZAHL_EINHEITEN, EINHEITEN } from '../src/engine/muskeln';
 import { OMEGA_ATHLETISCH } from '../src/engine/simulation';
@@ -140,5 +141,33 @@ describe('Muskelwerte ohne Lücken', () => {
     const m = feld(werte, 0.42); let max = 0;
     for (let i = 0; i < k.punkte; i++) { max = Math.max(max, m[i]); if (zone[i] >= 1 || k.grund[3 * i] < 0 || k.grund[3 * i + 1] < G['pelvis'][1]) expect(m[i]).toBeCloseTo(0.42, 2); }
     expect(max).toBeGreaterThan(1.0);
+  });
+});
+
+// Hintere Achselfalte: Auf Fotos geht der Rücken als Schräge in den Arm über. Die Körperform hat dort eine Stufe mit einem Tal davor.
+describe('Übergang vom Rücken in den Arm', () => {
+  const daten = entpacke(JSON.parse(rohM)), k = daten.koerper, h = verfeinere(k, hautZone(daten)), f = entpackeHautform(puffer(formM), h), hv = new HautVerformer(h), v = new Verformer(k), S = daten.gelenke['l-shoulder'];
+  const mu = new Float32Array(ANZAHL_EINHEITEN).fill(FORM_MU);
+  v.setzePose(daten.haut, poseMatrizen(daten.skelett!)); v.setzeFelder(feldStaerken(wachstumsFelder(daten), mu, MU_START)); v.verforme(() => FORM_MU, OMEGA_ATHLETISCH, { mu: MU_START, omega: KOERPERFORMEN.mittel.omega.m });
+  // hinterste Hautfläche (cm nach hinten) an der Stelle (x, y), von hinten gesehen
+  const hinten = (x: number, y: number) => {
+    const P = hv.pos, T = h.dreieckeG; let z = Infinity;
+    for (let t = 0; t < T.length; t += 3) {
+      const [a, b, c] = [3 * T[t], 3 * T[t + 1], 3 * T[t + 2]], det = (P[b + 1] - P[c + 1]) * (P[a] - P[c]) + (P[c] - P[b]) * (P[a + 1] - P[c + 1]); if (Math.abs(det) < 1e-12) continue;
+      const u = ((P[b + 1] - P[c + 1]) * (x - P[c]) + (P[c] - P[b]) * (y - P[c + 1])) / det, w = ((P[c + 1] - P[a + 1]) * (x - P[c]) + (P[a] - P[c]) * (y - P[c + 1])) / det; if (u < 0 || w < 0 || u + w > 1) continue;
+      z = Math.min(z, u * P[a + 2] + w * P[b + 2] + (1 - u - w) * P[c + 2]);
+    }
+    return -100 * z;
+  };
+  test('kein Tal zwischen Latissimus und Arm, die Fläche fällt gleichmäßig ab', () => {
+    hv.verforme(v.pos, v.nor, f.versatz, { nr: f.nr, weg: f.weg, staerke: new Float32Array(h.punkte).fill(1) });
+    for (const d of [0.09, 0.12, 0.145]) {
+      const y = S[1] - d, lat = hinten(0.146, y), arm = hinten(0.216, y), tiefste = Math.min(...[0.16, 0.168, 0.176, 0.184, 0.192].map((x, q) => hinten(x, y) - (lat + (arm - lat) * [0.2, 0.31, 0.43, 0.54, 0.66][q])));
+      expect(tiefste, `${100 * d} cm unter der Schulter`).toBeGreaterThan(-0.9);
+    }
+  });
+  test('freie Verschiebung betrifft nur die Achselgegend und bleibt klein', () => {
+    expect(f.nr.length).toBeGreaterThan(300); expect(f.nr.length).toBeLessThan(4000);
+    for (let q = 0; q < f.nr.length; q++) { const i = f.nr[q]; expect(i).toBeLessThan(h.punkte); expect(Math.hypot(f.weg[3 * q], f.weg[3 * q + 1], f.weg[3 * q + 2])).toBeLessThan(0.034); }
   });
 });
